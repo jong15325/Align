@@ -9,7 +9,8 @@ import { LAYOUT_COLLAPSIBLE_SIDE } from '@/constants/theme.constant'
 import type { CommonProps } from '@/@types/common'
 
 const CollapsibleSide = ({ children }: CommonProps) => {
-    const { larger, smaller } = useResponsive()
+    const { smaller } = useResponsive()
+    const showSideNav = !smaller.lg
 
     return (
         <LayoutBase
@@ -17,15 +18,12 @@ const CollapsibleSide = ({ children }: CommonProps) => {
             className="app-layout-collapsible-side flex flex-auto flex-col"
         >
             <div className="flex flex-auto min-w-0">
-                {larger.lg && <SideNav />}
+                {showSideNav && <SideNav />}
                 <div className="flex flex-col flex-auto min-h-screen min-w-0 relative w-full">
                     <Header
                         className="shadow-sm dark:shadow-2xl"
                         headerStart={
-                            <>
-                                {smaller.lg && <MobileNav />}
-                                {larger.lg && <SideNavToggle />}
-                            </>
+                            showSideNav ? <SideNavToggle /> : <MobileNav />
                         }
                         headerEnd={
                             <>

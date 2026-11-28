@@ -52,6 +52,7 @@ const MobileNav = ({
             <Drawer
                 title="Navigation"
                 isOpen={isOpen}
+                className="[&_.drawer-content]:max-w-full"
                 bodyClass={classNames('p-0')}
                 width={330}
                 placement={direction === DIR_RTL ? 'right' : 'left'}
