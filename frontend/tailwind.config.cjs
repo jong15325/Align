@@ -12,7 +12,7 @@ module.exports = {
 		theme: {
 			fontFamily: {
 				sans: [
-					'Inter',
+					'"Pretendard Variable"',
 					'ui-sans-serif',
 					'system-ui',
 					'-apple-system',

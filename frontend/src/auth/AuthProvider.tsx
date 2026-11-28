@@ -49,13 +49,21 @@ function AuthProvider({ children }: AuthProviderProps) {
     const navigatorRef = useRef<IsolatedNavigatorRef>(null)
 
     const redirect = () => {
-        const search = window.location.search
-        const params = new URLSearchParams(search)
-        const redirectUrl = params.get(REDIRECT_URL_KEY)
-
-        navigatorRef.current?.navigate(
-            redirectUrl ? redirectUrl : appConfig.authenticatedEntryPath,
+        const target = new URLSearchParams(window.location.search).get(
+            REDIRECT_URL_KEY,
         )
+        let destination = appConfig.authenticatedEntryPath
+        if (target?.startsWith('/')) {
+            try {
+                const url = new URL(target, window.location.origin)
+                if (url.origin === window.location.origin) {
+                    destination = url.pathname + url.search + url.hash
+                }
+            } catch {
+                // A malformed return address falls back to the default page.
+            }
+        }
+        navigatorRef.current?.navigate(destination)
     }
 
     const handleSignIn = (tokens: Token, user?: User) => {

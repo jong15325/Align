@@ -1,9 +1,8 @@
-import { useState, Suspense, lazy } from 'react'
-import classNames from 'classnames'
+import { useId, useRef, useState, Suspense, lazy } from 'react'
+import { HiOutlineMenu, HiOutlineMenuAlt2 } from 'react-icons/hi'
 import Drawer from '@/components/ui/Drawer'
-import NavToggle from '@/components/shared/NavToggle'
+import CloseButton from '@/components/ui/CloseButton'
 import { DIR_RTL } from '@/constants/theme.constant'
-import withHeaderItem, { WithHeaderItemProps } from '@/utils/hoc/withHeaderItem'
 import navigationConfig from '@/configs/navigation.config'
 import appConfig from '@/configs/app.config'
 import { useThemeStore } from '@/store/themeStore'
@@ -14,26 +13,17 @@ const VerticalMenuContent = lazy(
     () => import('@/components/template/VerticalMenuContent'),
 )
 
-type MobileNavToggleProps = {
-    toggled?: boolean
-}
-
 type MobileNavProps = {
     translationSetup?: boolean
 }
-
-const MobileNavToggle = withHeaderItem<
-    MobileNavToggleProps & WithHeaderItemProps
->(NavToggle)
 
 const MobileNav = ({
     translationSetup = appConfig.activeNavTranslation,
 }: MobileNavProps) => {
     const [isOpen, setIsOpen] = useState(false)
-
-    const handleOpenDrawer = () => {
-        setIsOpen(true)
-    }
+    const drawerTitleId = useId()
+    const trigger = useRef<HTMLButtonElement>(null)
+    const closeButton = useRef<HTMLButtonElement>(null)
 
     const handleDrawerClose = () => {
         setIsOpen(false)
@@ -46,17 +36,52 @@ const MobileNav = ({
 
     return (
         <>
-            <div className="text-2xl" onClick={handleOpenDrawer}>
-                <MobileNavToggle toggled={isOpen} />
-            </div>
+            <button
+                ref={trigger}
+                type="button"
+                className="header-action-item header-action-item-hoverable text-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                aria-label="메뉴 열기"
+                aria-haspopup="dialog"
+                aria-expanded={isOpen}
+                onClick={() => setIsOpen(true)}
+            >
+                {isOpen ? (
+                    <HiOutlineMenu aria-hidden="true" />
+                ) : (
+                    <HiOutlineMenuAlt2 aria-hidden="true" />
+                )}
+            </button>
             <Drawer
-                title="Navigation"
+                title={
+                    <span className="flex items-center justify-between">
+                        <span
+                            id={drawerTitleId}
+                            role="heading"
+                            aria-level={2}
+                            className="text-xl font-semibold"
+                        >
+                            메뉴
+                        </span>
+                        <CloseButton
+                            ref={closeButton}
+                            aria-label="메뉴 닫기"
+                            className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                            onClick={handleDrawerClose}
+                        />
+                    </span>
+                }
+                aria={{ labelledby: drawerTitleId, modal: true }}
+                closable={false}
                 isOpen={isOpen}
                 className="[&_.drawer-content]:max-w-full"
-                bodyClass={classNames('p-0')}
+                headerClass="[&>span]:w-full"
+                bodyClass="p-0"
                 width={330}
                 placement={direction === DIR_RTL ? 'right' : 'left'}
-                onClose={handleDrawerClose}
+                onAfterOpen={() => closeButton.current?.focus()}
+                onAfterClose={() =>
+                    trigger.current?.focus({ preventScroll: true })
+                }
                 onRequestClose={handleDrawerClose}
             >
                 <Suspense fallback={<></>}>
