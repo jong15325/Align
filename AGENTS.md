@@ -26,6 +26,6 @@
 ## 작업별 스킬
 
 - 메인 세션은 Align 작업을 총괄하고, 기획·설계·리뷰·구현·문서 작성은 [Align 서브에이전트 운용](.agents/skills/align-agent-workflow/SKILL.md)에 따라 역할별 서브에이전트에 위임한다.
-- 커밋, PR, 병합은 [Align Git 워크플로](.agents/skills/align-git-workflow/SKILL.md)를 따른다. 원격은 `https://github.com/jong15325/Align.git`이며 제목과 본문은 한국어로 작성한다.
+- 저장소 파일을 변경하는 새 작업은 수정 전에 [Align Git 워크플로](.agents/skills/align-git-workflow/SKILL.md)를 읽고 작업 브랜치를 만든다. 커밋, PR, 병합도 이 스킬을 따르며 원격은 `https://github.com/jong15325/Align.git`이고 제목과 본문은 한국어로 작성한다.
 - 기획·개발 문서의 작성과 정리는 [Align 문서 작성](.agents/skills/align-documentation/SKILL.md)을 따른다.
 - 레이어나 코드 컨벤션을 설계·변경할 때는 [Align 프로젝트 구조와 컨벤션](.agents/skills/align-project-conventions/SKILL.md)을 따른다.
