@@ -1,0 +1,254 @@
+package com.align.domain.routine.service;
+
+import static com.align.domain.routine.entity.RoutineRule.Weekday.MON;
+import static com.align.domain.routine.entity.RoutineRule.Weekday.TUE;
+import static com.align.domain.schedule.entity.ScheduleStatus.COMPLETED;
+import static com.align.domain.schedule.entity.ScheduleStatus.IN_PROGRESS;
+import static com.align.domain.schedule.entity.ScheduleStatus.SKIPPED;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Sort;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import com.align.domain.routine.dto.RoutineResponse;
+import com.align.domain.routine.entity.Routine;
+import com.align.domain.routine.entity.RoutinePause;
+import com.align.domain.routine.entity.RoutineRule;
+import com.align.domain.routine.entity.RoutineRule.TimeOnPlanDate;
+import com.align.domain.routine.repository.RoutinePauseRepository;
+import com.align.domain.routine.repository.RoutineRepository;
+import com.align.domain.routine.repository.RoutineRuleRepository;
+import com.align.domain.routine.service.RoutineService.RuleInput;
+import com.align.domain.routine.service.RoutineService.RoutineValidationException;
+import com.align.domain.routine.service.RoutineService.RoutineVersionConflictException;
+import com.align.domain.schedule.entity.ScheduleEvent;
+import com.align.domain.schedule.repository.ScheduleRepository;
+import com.align.domain.tag.dto.TagResponse;
+import com.align.domain.tag.service.TagService;
+import com.align.domain.task.service.TaskLinkService;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+
+@ExtendWith(MockitoExtension.class)
+class RoutineServiceTest {
+
+    private static final LocalDate MONDAY = LocalDate.of(2026, 11, 30);
+    private static final LocalDate TUESDAY = MONDAY.plusDays(1);
+    private static final TimeOnPlanDate NEXT_DAY_START = new TimeOnPlanDate(LocalTime.of(1, 30), 1);
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-29T15:00:00Z"), ZoneOffset.UTC);
+
+    @Mock
+    private RoutineRepository routines;
+
+    @Mock
+    private RoutineRuleRepository rules;
+
+    @Mock
+    private RoutinePauseRepository pauses;
+
+    @Mock
+    private ScheduleRepository events;
+
+    @Mock
+    private EntityManager entityManager;
+
+    @Mock
+    private TagService tags;
+
+    @Mock
+    private TaskLinkService taskLinks;
+
+    private RoutineService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new RoutineService(routines, rules, pauses, events, entityManager, CLOCK, tags, taskLinks);
+    }
+
+    @Test
+    void ruleChangePreservesExceptionalAndRecordedOccurrencesAndReusesSuppressedId() {
+        Routine routine = routine(MONDAY.minusDays(14));
+        RoutineRule initial = rule(11L, routine.getStartsOn(), MON.mask() | TUE.mask());
+        RoutineRule tuesdayRule = rule(12L, MONDAY, TUE.mask());
+        RoutineRule mondayRule = rule(13L, MONDAY, MON.mask());
+        LocalDate laterMonday = MONDAY.plusWeeks(1);
+        LocalDate movedDate = MONDAY.minusDays(1);
+        ScheduleEvent basic = event(101L, MONDAY);
+        ScheduleEvent moved = event(102L, laterMonday);
+        moved.editOccurrence("직접 수정", movedDate, null, null, false, false);
+        ScheduleEvent overridden = event(106L, laterMonday.plusWeeks(4));
+        overridden.editOccurrence("직접 수정한 태그", laterMonday.plusWeeks(4), null, null, false, false);
+        overridden.overrideTags();
+        ScheduleEvent running = event(103L, laterMonday.plusWeeks(1));
+        running.changeStatus(IN_PROGRESS, MONDAY.atStartOfDay(), false);
+        ScheduleEvent completed = event(104L, laterMonday.plusWeeks(2));
+        completed.changeStatus(COMPLETED, MONDAY.atStartOfDay(), false);
+        ScheduleEvent skipped = event(105L, laterMonday.plusWeeks(3));
+        skipped.changeStatus(SKIPPED, MONDAY.atStartOfDay(), false);
+        when(routines.findForUpdate(1L)).thenReturn(Optional.of(routine));
+        when(rules.findCurrentRulesForUpdate(1L)).thenReturn(List.of(initial))
+            .thenReturn(List.of(tuesdayRule, initial))
+            .thenReturn(List.of(tuesdayRule, initial))
+            .thenReturn(List.of(mondayRule, initial));
+        when(rules.saveAndFlush(any(RoutineRule.class))).thenAnswer(invocation -> {
+            RoutineRule savedRule = invocation.getArgument(0);
+            ReflectionTestUtils.setField(savedRule, "id", savedRule.getWeekdays().contains(TUE) ? 12L : 13L);
+            return savedRule;
+        });
+        when(events.findOccurrencesForUpdateFrom(1L, MONDAY)).thenReturn(
+            List.of(basic, moved, running, completed, skipped, overridden));
+        TagResponse inherited = new TagResponse("7", "업무", 0);
+        when(tags.findRoutineRuleTags(List.of(12L))).thenReturn(Map.of(12L, List.of(inherited)));
+        advanceVersionWhenForced(routine);
+
+        RoutineResponse excluded = service.changeRule(1L, MONDAY, 0,
+            new RuleInput("화요일", List.of(TUE), NEXT_DAY_START, null, true, List.of(7L)));
+
+        assertThat(excluded.version()).isEqualTo(1L);
+        assertThat(excluded.rule().start()).isEqualTo(new RoutineResponse.Time("01:30", 1));
+        assertThat(excluded.rule().tags()).containsExactly(inherited);
+        verify(tags).replaceRoutineRuleTags(12L, List.of(7L));
+        assertThat(basic.isSuppressed()).isTrue();
+        assertThat(moved.getTitle()).isEqualTo("직접 수정");
+        assertThat(moved.getPlanDate()).isEqualTo(movedDate);
+        assertThat(moved.getOriginalPlanDate()).isEqualTo(laterMonday);
+        assertThat(List.of(moved, running, completed, skipped, overridden)).noneMatch(ScheduleEvent::isSuppressed);
+        assertThat(moved.getRoutineRuleId()).isEqualTo(12L);
+        assertThat(List.of(running, completed, skipped, overridden)).allMatch(event -> event.getRoutineRuleId() == 11L);
+
+        RoutineResponse restored = service.changeRule(1L, MONDAY, excluded.version(),
+            new RuleInput("월요일", List.of(MON), NEXT_DAY_START, null, true));
+
+        assertThat(restored.version()).isEqualTo(2L);
+        assertThat(basic.isSuppressed()).isFalse();
+        assertThat(basic.getId()).isEqualTo(101L);
+        assertThat(basic.getRoutineRuleId()).isEqualTo(13L);
+        assertThat(basic.getStartsAt()).isEqualTo(TUESDAY.atTime(1, 30));
+        assertThat(moved.getRoutineRuleId()).isEqualTo(13L);
+        verify(tags).copyRoutineRuleTags(12L, 13L);
+    }
+
+    @Test
+    void tagFilterUsesTheDisplayedRuleRatherThanAnUpcomingRule() {
+        Routine routine = routine(MONDAY);
+        RoutineRule current = rule(11L, MONDAY, MON.mask());
+        RoutineRule upcoming = rule(12L, TUESDAY, TUE.mask());
+        TagResponse reading = new TagResponse("7", "독서", 0);
+        TagResponse exercise = new TagResponse("8", "운동", 0);
+        when(routines.findAll(Sort.by("id"))).thenReturn(List.of(routine));
+        when(rules.findCurrentRules()).thenReturn(List.of(upcoming, current));
+        when(tags.findRoutineRuleTags(List.of(12L, 11L))).thenReturn(Map.of(11L, List.of(reading), 12L, List.of(exercise)));
+
+        assertThat(service.findAll(7L)).singleElement().satisfies(result ->
+            assertThat(result.rule().tags()).containsExactly(reading));
+        assertThat(service.findAll(8L)).isEmpty();
+    }
+
+    @Test
+    void resumingSuppressesOnlyTheHalfOpenPausedDatesAndReturnsNewVersion() {
+        Routine routine = routine(MONDAY);
+        RoutineRule initial = rule(11L, MONDAY, MON.mask() | TUE.mask());
+        RoutinePause openPause = new RoutinePause(1L, MONDAY);
+        ScheduleEvent monday = event(101L, MONDAY);
+        ScheduleEvent tuesday = event(102L, TUESDAY);
+        when(routines.findForUpdate(1L)).thenReturn(Optional.of(routine));
+        when(rules.findCurrentRulesForUpdate(1L)).thenReturn(List.of(initial));
+        when(pauses.findPausesForUpdate(1L)).thenReturn(List.of()).thenReturn(List.of(openPause));
+        when(pauses.save(any(RoutinePause.class))).thenReturn(openPause);
+        when(events.findOccurrencesForUpdateFrom(1L, MONDAY)).thenReturn(List.of(monday, tuesday));
+        when(events.findOccurrencesForUpdateFrom(1L, TUESDAY)).thenReturn(List.of(tuesday));
+        advanceVersionWhenForced(routine);
+
+        RoutineResponse paused = service.pause(1L, MONDAY, 0);
+        assertThat(paused.status()).isEqualTo(RoutineResponse.Status.PAUSED);
+        assertThat(paused.pausedFrom()).isEqualTo(MONDAY);
+        assertThat(monday.isSuppressed()).isTrue();
+        assertThat(tuesday.isSuppressed()).isTrue();
+
+        RoutineResponse resumed = service.resume(1L, TUESDAY, paused.version());
+        assertThat(resumed.status()).isEqualTo(RoutineResponse.Status.PAUSED);
+        assertThat(resumed.pausedFrom()).isEqualTo(MONDAY);
+        assertThat(resumed.resumedOn()).isEqualTo(TUESDAY);
+        assertThat(resumed.version()).isEqualTo(2L);
+        RoutineCalendar calendar = new RoutineCalendar(routine, List.of(initial), List.of(openPause));
+        assertThat(calendar.occurrenceRule(MONDAY)).isNull();
+        assertThat(calendar.nextPause(TUESDAY)).isNull();
+        assertThat(monday.isSuppressed()).isTrue();
+        assertThat(tuesday.isSuppressed()).isFalse();
+        assertThat(tuesday.getId()).isEqualTo(102L);
+    }
+
+    @Test
+    void ruleChangeRejectsStaleVersionAndPastSeoulDateBeforeTouchingEvents() {
+        Routine routine = routine(MONDAY.minusWeeks(1));
+        ReflectionTestUtils.setField(routine, "version", 4L);
+        when(routines.findForUpdate(1L)).thenReturn(Optional.of(routine));
+        RuleInput input = new RuleInput("월요일", List.of(MON), null, null, false);
+
+        assertThatThrownBy(() -> service.changeRule(1L, MONDAY, 3, input))
+            .isInstanceOfSatisfying(RoutineVersionConflictException.class,
+                conflict -> assertThat(conflict.getCurrentVersion()).isEqualTo(4L));
+        assertThatThrownBy(() -> service.changeRule(1L, MONDAY.minusDays(1), 4, input))
+            .isInstanceOf(RoutineValidationException.class);
+        verifyNoInteractions(rules, pauses, events, entityManager);
+    }
+
+    @Test
+    void lastMySqlDayRejectsOnlyRulesWhoseTimeWouldNeedNextYear() {
+        LocalDate lastDate = LocalDate.of(9999, 12, 31);
+        Routine routine = routine(lastDate.minusDays(1));
+        RoutineRule nextDay = new RoutineRule(1L, lastDate.minusDays(1), "다음 날", 127, NEXT_DAY_START, null, false);
+        RoutineRule untimed = new RoutineRule(1L, lastDate.minusDays(1), "시간 미정", 127, null, null, false);
+
+        RoutineCalendar crossYear = new RoutineCalendar(routine, List.of(nextDay), List.of());
+        assertThat(crossYear.occurrenceRule(lastDate.minusDays(1))).isSameAs(nextDay);
+        assertThat(crossYear.occurrenceRule(lastDate)).isNull();
+        assertThat(new RoutineCalendar(routine, List.of(untimed), List.of()).occurrenceRule(lastDate)).isSameAs(untimed);
+    }
+
+    private void advanceVersionWhenForced(Routine routine) {
+        doAnswer(invocation -> {
+            ReflectionTestUtils.setField(routine, "version", routine.getVersion() + 1);
+            return null;
+        }).when(entityManager).lock(routine, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+    }
+
+    private static Routine routine(LocalDate startsOn) {
+        Routine routine = new Routine(startsOn);
+        ReflectionTestUtils.setField(routine, "id", 1L);
+        return routine;
+    }
+
+    private static RoutineRule rule(long id, LocalDate date, int weekdays) {
+        RoutineRule rule = new RoutineRule(1L, date, "규칙", weekdays, NEXT_DAY_START, null, true);
+        ReflectionTestUtils.setField(rule, "id", id);
+        return rule;
+    }
+
+    private static ScheduleEvent event(long id, LocalDate date) {
+        ScheduleEvent event = ScheduleEvent.occurrence(1L, 11L, "기본 회차", date, null, null, false);
+        ReflectionTestUtils.setField(event, "id", id);
+        return event;
+    }
+}

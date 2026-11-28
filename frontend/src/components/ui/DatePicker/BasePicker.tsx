@@ -35,6 +35,7 @@ export interface BasePickerSharedProps {
     clearButton?: string | ReactNode
     disabled?: boolean
     inputtable?: boolean
+    keepInView?: boolean
     inputPrefix?: string | ReactNode
     inputSuffix?: string | ReactNode
     name?: string
@@ -68,6 +69,7 @@ const BasePicker = (props: BasePickerProps) => {
         dropdownOpened,
         inputtable,
         inputtableBlurClose = false,
+        keepInView = false,
         inputLabel,
         inputPrefix,
         inputSuffix = <HiOutlineCalendar className="text-lg" />,
@@ -145,7 +147,7 @@ const BasePicker = (props: BasePickerProps) => {
             flip({
                 fallbackAxisSideDirection: 'start',
             }),
-            shift(),
+            shift({ crossAxis: keepInView }),
         ],
         whileElementsMounted: autoUpdate,
     })

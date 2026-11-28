@@ -8,8 +8,26 @@ export const publicRoutes: Routes = [...authRoute]
 export const protectedRoutes: Routes = [
     {
         key: 'home',
-        path: '/home',
+        path: '/home/:planDate?',
         component: lazy(() => import('@/views/Home')),
+        authority: [],
+    },
+    {
+        key: 'weekly',
+        path: '/weekly',
+        component: lazy(() => import('@/views/Weekly')),
+        authority: [],
+    },
+    {
+        key: 'tasks',
+        path: '/tasks',
+        component: lazy(() => import('@/views/tasks/Tasks')),
+        authority: [],
+    },
+    {
+        key: 'routines',
+        path: '/routines',
+        component: lazy(() => import('@/views/routines/Routines')),
         authority: [],
     },
     /** Example purpose only, please remove */

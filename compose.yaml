@@ -1,0 +1,27 @@
+name: align
+
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: align
+      MYSQL_USER: ${ALIGN_DB_USER:-align}
+      MYSQL_PASSWORD: ${ALIGN_DB_PASSWORD:?Set ALIGN_DB_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${ALIGN_DB_ROOT_PASSWORD:?Set ALIGN_DB_ROOT_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${ALIGN_DB_PORT:-13308}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          MYSQL_PWD="$$MYSQL_PASSWORD" mysql --protocol=TCP --host=127.0.0.1
+          --user="$$MYSQL_USER" --database="$$MYSQL_DATABASE" --execute='SELECT 1' >/dev/null
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+volumes:
+  mysql_data:

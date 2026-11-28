@@ -1,0 +1,61 @@
+package com.align.domain.routine.entity;
+
+import java.time.LocalDate;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+
+@Entity
+@Table(name = "routine")
+public class Routine {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "starts_on", nullable = false)
+    private LocalDate startsOn;
+
+    @Column(name = "ends_before")
+    private LocalDate endsBefore;
+
+    @Version
+    @Column(nullable = false)
+    private long version;
+
+    protected Routine() {
+    }
+
+    public Routine(LocalDate startsOn) {
+        this.startsOn = startsOn;
+    }
+
+    public boolean includes(LocalDate date) {
+        return !date.isBefore(startsOn) && (endsBefore == null || date.isBefore(endsBefore));
+    }
+
+    public void endBefore(LocalDate date) {
+        endsBefore = date;
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public LocalDate getStartsOn() {
+        return startsOn;
+    }
+
+    public LocalDate getEndsBefore() {
+        return endsBefore;
+    }
+
+    public long getVersion() {
+        return version;
+    }
+}

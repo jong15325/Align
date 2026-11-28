@@ -1,0 +1,322 @@
+import { useEffect, useRef, useState } from 'react'
+import Alert from '@/components/ui/Alert'
+import Button from '@/components/ui/Button'
+import Dialog from '@/components/ui/Dialog'
+import Skeleton from '@/components/ui/Skeleton'
+import { getSchedule } from '@/services/ScheduleService'
+import type { NewSchedule, Schedule } from '@/services/ScheduleService'
+import type { ScheduleAction } from './ScheduleActions'
+import ScheduleFields from './ScheduleFields'
+import { scheduleErrorMessage, scheduleErrorStatus } from './scheduleErrors'
+import {
+    formatPlanDate,
+    formatScheduleRange,
+    scheduleStatusLabels,
+} from './scheduleTime'
+
+export type ScheduleDialogTarget =
+    | { action: 'create'; date: string }
+    | { action: ScheduleAction; entry: Schedule }
+
+type Props = {
+    target: ScheduleDialogTarget
+    onAdd: (draft: NewSchedule) => Promise<void>
+    onEdit: (
+        entry: Schedule,
+        draft: NewSchedule,
+        reselectAutoStart: boolean,
+    ) => Promise<void>
+    onDelete: (entry: Schedule) => Promise<void>
+    onMissing: () => void
+    onClose: () => void
+    onAfterClose: () => void
+}
+
+type TextField = 'title' | 'planDate' | 'startsAt' | 'endsAt'
+
+const headings = {
+    create: '일정 추가',
+    edit: '일정 편집',
+    move: '일정 날짜 이동',
+    delete: '일정 삭제',
+}
+
+const fieldId = (name: TextField) => `schedule-form-${name}`
+const headingId = 'schedule-form-heading'
+const closeId = 'schedule-form-cancel'
+
+const ScheduleDialog = ({
+    target,
+    onAdd,
+    onEdit,
+    onDelete,
+    onMissing,
+    onClose,
+    onAfterClose,
+}: Props) => {
+    const entryId = target.action === 'create' ? undefined : target.entry.id
+    const [latest, setLatest] = useState<Schedule>()
+    const [attempt, setAttempt] = useState(0)
+    const [feedback, setFeedback] = useState('')
+    const [conflict, setConflict] = useState<'retry' | 'review' | 'missing'>()
+    const [saving, setSaving] = useState(false)
+    const inFlight = useRef(false)
+    const heading = useRef<HTMLHeadingElement>(null)
+
+    useEffect(() => {
+        if (!entryId) return
+        let active = true
+        void getSchedule(entryId).then(
+            (entry) => {
+                if (active) setLatest(entry)
+            },
+            (error: unknown) => {
+                if (!active) return
+                if (scheduleErrorStatus(error) === 404) {
+                    setConflict('missing')
+                    onMissing()
+                }
+                setFeedback(
+                    scheduleErrorMessage(
+                        error,
+                        '일정 상세를 불러오지 못했습니다.',
+                    ),
+                )
+            },
+        )
+        return () => {
+            active = false
+        }
+    }, [entryId, attempt, onMissing])
+
+    const closeIfIdle = () => {
+        if (!inFlight.current) onClose()
+    }
+
+    const refreshConflict = async () => {
+        if (!entryId) return
+        try {
+            setLatest(await getSchedule(entryId))
+            setConflict('review')
+        } catch (error) {
+            if (scheduleErrorStatus(error) === 404) {
+                setConflict('missing')
+                onMissing()
+            } else {
+                setConflict('retry')
+            }
+            setFeedback(
+                scheduleErrorMessage(error, '최신 일정을 불러오지 못했습니다.'),
+            )
+        }
+    }
+
+    const run = async (action: () => Promise<void>, closeAfter = true) => {
+        if (inFlight.current) return
+        inFlight.current = true
+        setSaving(true)
+        setFeedback('')
+        try {
+            await action()
+            if (closeAfter) onClose()
+        } catch (error) {
+            const code = scheduleErrorStatus(error)
+            if (code === 409) {
+                await refreshConflict()
+            } else if (code === 404) {
+                setConflict('missing')
+                setFeedback('일정을 찾을 수 없습니다.')
+            } else {
+                setFeedback(
+                    scheduleErrorMessage(error, '일정을 저장하지 못했습니다.'),
+                )
+            }
+        } finally {
+            inFlight.current = false
+            setSaving(false)
+        }
+    }
+
+    const save = (draft: NewSchedule, reselectAutoStart: boolean) =>
+        run(() =>
+            latest ? onEdit(latest, draft, reselectAutoStart) : onAdd(draft),
+        )
+
+    const saveBlocked = conflict === 'retry' || conflict === 'missing'
+    const notices = (
+        <>
+            {conflict === 'review' && latest && (
+                <div className="mt-4" role="alert">
+                    <Alert type="warning" duration={0}>
+                        <p className="font-semibold">
+                            일정이 먼저 변경되었습니다.
+                        </p>
+                        <p className="[overflow-wrap:anywhere]">
+                            최신 일정 · {latest.title}
+                        </p>
+                        <p>
+                            {formatPlanDate(latest.planDate)} ·{' '}
+                            {formatScheduleRange(latest)}
+                        </p>
+                        <p>
+                            {scheduleStatusLabels[latest.status]} ·{' '}
+                            {latest.autoStart ? '자동 시작' : '직접 시작'}
+                        </p>
+                        <p className="mt-2">
+                            {target.action === 'delete'
+                                ? '최신 일정을 확인한 뒤 다시 삭제할 수 있습니다.'
+                                : '최신 일정을 확인한 뒤 현재 입력으로 다시 저장할 수 있습니다.'}
+                        </p>
+                    </Alert>
+                </div>
+            )}
+            {feedback && (
+                <div className="mt-3" role="alert">
+                    <Alert type="danger" duration={0}>
+                        {feedback}
+                    </Alert>
+                </div>
+            )}
+            {conflict === 'retry' && (
+                <Button
+                    type="button"
+                    size="sm"
+                    className="mt-2"
+                    loading={saving}
+                    onClick={() => void run(refreshConflict, false)}
+                >
+                    최신 일정 다시 불러오기
+                </Button>
+            )}
+        </>
+    )
+
+    return (
+        <Dialog
+            isOpen
+            aria={{ labelledby: headingId, modal: true }}
+            bodyOpenClassName="overflow-hidden"
+            closable={false}
+            closeTimeoutMS={0}
+            overlayClassName="overflow-y-auto overscroll-contain"
+            contentClassName="my-4 sm:my-8"
+            shouldCloseOnOverlayClick={false}
+            shouldReturnFocusAfterClose={false}
+            onAfterOpen={() => {
+                const firstId =
+                    target.action === 'delete'
+                        ? closeId
+                        : fieldId(
+                              target.action === 'move' ? 'planDate' : 'title',
+                          )
+                const firstField =
+                    document.getElementById(firstId) ?? heading.current
+                firstField?.focus()
+            }}
+            onAfterClose={onAfterClose}
+            onRequestClose={closeIfIdle}
+        >
+            <h2
+                ref={heading}
+                id={headingId}
+                tabIndex={-1}
+                className="mb-4 text-xl"
+            >
+                {headings[target.action]}
+            </h2>
+            {entryId && !latest ? (
+                <>
+                    {notices}
+                    {!feedback && (
+                        <div role="status">
+                            <span className="sr-only">
+                                일정을 불러오는 중입니다.
+                            </span>
+                            <Skeleton
+                                className="block"
+                                height={42}
+                                width="100%"
+                            />
+                        </div>
+                    )}
+                    <div className="mt-4 flex flex-wrap justify-end gap-2">
+                        <Button
+                            id={closeId}
+                            type="button"
+                            onClick={closeIfIdle}
+                        >
+                            닫기
+                        </Button>
+                        {feedback && conflict !== 'missing' && (
+                            <Button
+                                type="button"
+                                onClick={() => {
+                                    setFeedback('')
+                                    setAttempt((value) => value + 1)
+                                }}
+                            >
+                                다시 불러오기
+                            </Button>
+                        )}
+                    </div>
+                </>
+            ) : target.action === 'delete' && latest ? (
+                <>
+                    <p className="[overflow-wrap:anywhere]">
+                        <strong>{latest.title}</strong> 일정을 삭제할까요?
+                    </p>
+                    <p>
+                        {formatPlanDate(latest.planDate)} ·{' '}
+                        {formatScheduleRange(latest)}
+                    </p>
+                    {latest.linkedTasks.length > 0 && (
+                        <p className="mt-2">
+                            연결된 할 일 {latest.linkedTasks.length}건의 연결이
+                            해제됩니다. 마지막 연결이면 이 계획 날짜의 시간
+                            미정으로 이동하며 완료 상태는 유지됩니다.
+                        </p>
+                    )}
+                    {notices}
+                    <div className="mt-4 flex flex-wrap justify-end gap-2">
+                        <Button
+                            id={closeId}
+                            type="button"
+                            disabled={saving}
+                            onClick={closeIfIdle}
+                        >
+                            취소
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="solid"
+                            loading={saving}
+                            disabled={saveBlocked}
+                            aria-disabled={saving || saveBlocked}
+                            onClick={() => void run(() => onDelete(latest))}
+                        >
+                            삭제
+                        </Button>
+                    </div>
+                </>
+            ) : (
+                <ScheduleFields
+                    idPrefix="schedule-form"
+                    planDate={
+                        target.action === 'create'
+                            ? target.date
+                            : (latest?.planDate ?? target.entry.planDate)
+                    }
+                    entry={latest}
+                    moveOnly={target.action === 'move'}
+                    saving={saving}
+                    saveBlocked={saveBlocked}
+                    feedback={notices}
+                    onSave={save}
+                    onClose={closeIfIdle}
+                />
+            )}
+        </Dialog>
+    )
+}
+
+export default ScheduleDialog

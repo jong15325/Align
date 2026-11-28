@@ -1,6 +1,6 @@
 import appConfig from '@/configs/app.config'
 import { REDIRECT_URL_KEY } from '@/constants/app.constant'
-import { Navigate, Outlet } from 'react-router'
+import { Navigate, Outlet, useLocation } from 'react-router'
 import { useAuth } from '@/auth'
 
 const { unAuthenticatedEntryPath } = appConfig
@@ -8,16 +8,18 @@ const { unAuthenticatedEntryPath } = appConfig
 const ProtectedRoute = () => {
     const { authenticated } = useAuth()
 
-    const pathName = location.pathname
-
-    const getPathName =
-        pathName === '/' ? '' : `?${REDIRECT_URL_KEY}=${pathName}`
+    const { pathname, search, hash } = useLocation()
 
     if (!authenticated) {
+        const target = pathname + search + hash
+        const redirect =
+            target === '/'
+                ? ''
+                : new URLSearchParams({ [REDIRECT_URL_KEY]: target }).toString()
         return (
             <Navigate
                 replace
-                to={`${unAuthenticatedEntryPath}${getPathName}`}
+                to={{ pathname: unAuthenticatedEntryPath, search: redirect }}
             />
         )
     }
