@@ -14,7 +14,7 @@ Align은 개인용 웹이며, 단일 백엔드 애플리케이션과 Ecme 기반
 | DB와 마이그레이션 참고 | MySQL 8.0, Flyway. `backend/docker-compose.local.yml`, `backend/build.gradle` |
 | 레이어 참고 | 기능별로 `controller`, `dto`, `service`, `repository`, `entity`를 두는 `backend/src/main/java/com/finalcall/domain/memo/`. |
 
-Align은 JPA와 QueryDSL을 사용한다. Redis는 기능 요구가 생기고 도입 효과를 확인한 뒤 추가한다. 실제 저장 환경, 기기 간 동기화, 로그인 및 배포는 제품 요구에 맞춰 결정한다.
+Align은 JPA와 QueryDSL을 사용한다. 로컬 개발에는 Compose의 MySQL을 사용한다. 첫 저장 기능의 계약은 [첫 일정 저장과 조회](schedule-data-design.md)에 기록한다. Redis는 기능 요구가 생기고 도입 효과를 확인한 뒤 추가한다. 기기 간 동기화, 로그인 및 배포는 제품 요구에 맞춰 결정한다.
 
 ## 프런트 스택
 
@@ -27,15 +27,18 @@ Align은 JPA와 QueryDSL을 사용한다. Redis는 기능 요구가 생기고 �
 
 | 대상 | 작업 폴더 루트에서 실행 |
 | --- | --- |
+| 로컬 MySQL 시작 및 준비 대기 | `docker compose up -d --wait mysql` |
 | 프런트 설치 | `npm --prefix frontend ci` |
 | 프런트 개발 서버 | `npm --prefix frontend run dev` |
 | 프런트 빌드와 린트 | `npm --prefix frontend run build`, `npm --prefix frontend run lint` |
 | 백엔드 빌드 | `.\gradlew.bat :backend:build` |
 | 백엔드 개발 서버 | `.\gradlew.bat :backend:bootRun` |
 
-로컬 실행에 쓰는 환경 변수 값은 `.env`에 보관한다. [Git 제외 설정](../../.gitignore)은 `.env`와 `.env.*`를 제외하고 `.env.example`은 예외로 둔다.
+프로젝트 루트의 [.env.example](../../.env.example)을 `.env`로 복사해 `ALIGN_DB_PASSWORD`와 `ALIGN_DB_ROOT_PASSWORD`의 로컬 비밀번호를 채운다. [Git 제외 설정](../../.gitignore)은 `.env`와 `.env.*`를 제외하고 `.env.example`은 예외로 둔다.
 
-백엔드 실행 전에 개발용 MySQL에 `align` 데이터베이스와 전용 계정을 만든다. `ALIGN_DB_PASSWORD`는 IDE 실행 구성에 환경 변수로 등록한다. 명령줄에서 실행할 때는 실행 셸의 환경 변수로 설정한다. [백엔드 설정](../../backend/src/main/resources/application.yml)의 기본 접속 주소는 `jdbc:mysql://127.0.0.1:3306/align`, 계정은 `align`이다. 주소나 계정이 다르면 `ALIGN_DB_URL`과 `ALIGN_DB_USER`도 같은 방식으로 설정한다. 서버가 뜨면 기본 포트 8080에서 `/actuator/health`를 확인할 수 있다.
+[Compose 설정](../../compose.yaml)은 `align` 프로젝트의 MySQL 8.0을 `127.0.0.1:13308`에 노출하고, 새 데이터 볼륨을 처음 초기화할 때 `align` 데이터베이스와 `align` 전용 계정을 만든다. DB 포트를 바꾸면 `.env`의 `ALIGN_DB_PORT`와 `ALIGN_DB_URL`을 함께 맞춘다. 위 명령은 `align`의 `mysql` 서비스만 올린다.
+
+IDE에서 백엔드를 띄울 때 실행 구성의 환경 변수 파일로 프로젝트 루트 `.env`를 지정한다. 명령줄의 `bootRun`에는 같은 DB 접속 환경 변수가 실행 프로세스에 제공되어야 한다. 기본 JDBC 주소는 `jdbc:mysql://127.0.0.1:13308/align`이다. 백엔드가 뜨면 `http://127.0.0.1:8082/actuator/health`를 확인할 수 있다. 프런트 개발 서버는 `/api` 요청을 `http://127.0.0.1:8082`로 전달한다. [백엔드 설정](../../backend/src/main/resources/application.yml), [Vite 설정](../../frontend/vite.config.ts)
 
 ## 첫 Git 반영
 
