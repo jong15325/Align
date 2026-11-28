@@ -1,0 +1,11 @@
+spring:
+  application:
+    name: align
+  datasource:
+    url: ${ALIGN_DB_URL:jdbc:mysql://127.0.0.1:3306/align}
+    username: ${ALIGN_DB_USER:align}
+    password: ${ALIGN_DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
