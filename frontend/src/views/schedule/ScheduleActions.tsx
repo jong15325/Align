@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { HiCheck, HiChevronDown, HiOutlinePlay } from 'react-icons/hi'
-import Button from '@/components/ui/Button'
+import PlannerButton from '@/components/shared/planner/PlannerButton'
 import Dropdown from '@/components/ui/Dropdown'
 import type {
     RoutineOccurrence,
@@ -85,10 +85,11 @@ const ScheduleActions = ({
             aria-busy={pending}
         >
             {scheduled && !remaining && (
-                <Button
+                <PlannerButton
                     type="button"
                     size="sm"
                     aria-disabled={pending}
+                    tone="accent"
                     icon={<HiOutlinePlay aria-hidden="true" />}
                     aria-label={`${entry.title} 시작`}
                     onClick={(event) =>
@@ -96,13 +97,14 @@ const ScheduleActions = ({
                     }
                 >
                     시작
-                </Button>
+                </PlannerButton>
             )}
             {(scheduled || active) && (
-                <Button
+                <PlannerButton
                     type="button"
                     size="sm"
                     aria-disabled={pending}
+                    tone="success"
                     icon={<HiCheck aria-hidden="true" />}
                     aria-label={`${entry.title} 완료`}
                     onClick={(event) =>
@@ -110,15 +112,16 @@ const ScheduleActions = ({
                     }
                 >
                     완료
-                </Button>
+                </PlannerButton>
             )}
             <Dropdown
                 disabled={pending}
                 renderTitle={
-                    <Button
+                    <PlannerButton
                         id={triggerId}
                         type="button"
                         size="sm"
+                        tone="neutral"
                         variant="plain"
                         aria-label={`${entry.title} 더보기`}
                         aria-haspopup="menu"
@@ -128,7 +131,7 @@ const ScheduleActions = ({
                         iconAlignment="end"
                     >
                         더보기
-                    </Button>
+                    </PlannerButton>
                 }
                 onOpen={setMenuOpen}
             >
@@ -163,6 +166,7 @@ const ScheduleActions = ({
                 {(scheduled || active) && (
                     <Dropdown.Item
                         {...menuItemProps}
+                        className="text-rose-700 dark:text-rose-300"
                         onSelect={() => changeStatus('SKIPPED')}
                     >
                         {entry.kind === 'ROUTINE_OCCURRENCE'
@@ -181,6 +185,7 @@ const ScheduleActions = ({
                 {entry.kind === 'SCHEDULE' && (
                     <Dropdown.Item
                         {...menuItemProps}
+                        className="text-rose-700 dark:text-rose-300"
                         onSelect={() =>
                             onOpen(
                                 { action: 'delete', entry },

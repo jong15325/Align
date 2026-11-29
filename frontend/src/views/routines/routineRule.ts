@@ -1,4 +1,5 @@
 import type {
+    Routine,
     RoutineDayOffset,
     RoutineRuleInput,
     RoutineTime,
@@ -40,6 +41,11 @@ export type RoutineRuleFieldError = {
 }
 
 const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/
+
+export const canDeleteRoutine = (
+    { status, endsBefore }: Routine,
+    today: string,
+) => status === 'ENDED' && endsBefore !== null && endsBefore <= today
 
 export const toRoutineRuleDraft = (
     rule?: RoutineRuleInput & { tags?: Tag[] },

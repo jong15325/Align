@@ -1,12 +1,16 @@
 import { useEffect, useRef } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
-import { HiChevronLeft, HiChevronRight } from 'react-icons/hi'
+import {
+    HiChevronLeft,
+    HiChevronRight,
+    HiOutlineCalendar,
+} from 'react-icons/hi'
 import useSWR from 'swr'
+import PlannerBadge from '@/components/shared/planner/PlannerBadge'
+import PlannerButton from '@/components/shared/planner/PlannerButton'
 import Alert from '@/components/ui/Alert'
-import Button from '@/components/ui/Button'
 import Card from '@/components/ui/Card'
 import Skeleton from '@/components/ui/Skeleton'
-import Tag from '@/components/ui/Tag'
 import { getWeek, weekKey } from '@/services/WeekService'
 import type { WeekDay } from '@/services/WeekService'
 import { scheduleErrorMessage } from './schedule/scheduleErrors'
@@ -72,78 +76,89 @@ const WeekDayCard = ({
         day
     const countsId = dayLinkId(planDate) + '-counts'
     const agendaId = dayLinkId(planDate) + '-agenda'
+    const isToday = planDate === today
 
     return (
         <li className="min-w-0">
-            <Card
-                clickable
-                className="relative h-full"
-                bodyClass="flex h-full min-w-0 flex-col gap-3 xl:p-3"
+            <Link
+                id={dayLinkId(planDate)}
+                to={'/home/' + planDate}
+                state={{ fromWeek: startDate, sourceDate: planDate }}
+                className="group block h-full rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                aria-label={dateLabel(planDate) + ' ' + weekday + ' 열기'}
+                aria-describedby={countsId + ' ' + agendaId}
+                aria-current={isToday ? 'date' : undefined}
             >
-                <Link
-                    id={dayLinkId(planDate)}
-                    to={'/home/' + planDate}
-                    state={{ fromWeek: startDate, sourceDate: planDate }}
-                    className="absolute inset-0 rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                    aria-label={dateLabel(planDate) + ' ' + weekday + ' 열기'}
-                    aria-describedby={countsId + ' ' + agendaId}
-                    aria-current={planDate === today ? 'date' : undefined}
-                />
-                <div>
-                    <div className="flex flex-wrap items-center justify-between gap-1">
-                        <span className="font-medium">{weekday}</span>
-                        {planDate === today && <Tag>오늘</Tag>}
-                    </div>
-                    <h2 className="mt-1 text-lg">
-                        <time dateTime={planDate}>{dateLabel(planDate)}</time>
-                    </h2>
-                </div>
-                <div
-                    id={countsId}
-                    className="flex flex-wrap gap-x-3 gap-y-1 text-sm xl:flex-col"
+                <Card
+                    className={
+                        'h-full transition-colors group-hover:border-blue-400 dark:group-hover:border-blue-500 ' +
+                        (isToday ? 'border-blue-300 dark:border-blue-700' : '')
+                    }
+                    bodyClass="flex min-w-0 flex-col gap-3 p-4 xl:p-3"
                 >
-                    <span>
-                        일정 <strong>{timelineCount}건</strong>
-                    </span>
-                    <span>
-                        시간 미정 <strong>{untimedCount}건</strong>
-                    </span>
-                </div>
-                <div
-                    id={agendaId}
-                    className="border-t border-gray-200 pt-3 dark:border-gray-700"
-                >
-                    {items.length ? (
-                        <ul className="flex flex-col gap-2 text-sm">
-                            {items.map((item) => (
-                                <li
-                                    key={item.kind + ':' + item.id}
-                                    className="flex min-w-0 flex-wrap gap-x-2 xl:flex-col"
-                                >
-                                    <span className="tabular-nums">
-                                        {formatScheduleTime(
-                                            item.startsAt,
-                                            planDate,
-                                        )}
-                                    </span>
-                                    <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">
-                                        {item.title}
-                                    </span>
-                                </li>
-                            ))}
-                            {additionalCount > 0 && (
-                                <li>외 {additionalCount}건</li>
+                    <div>
+                        <div className="flex min-h-6 flex-wrap items-center justify-between gap-1 text-sm">
+                            <span className="font-medium">{weekday}</span>
+                            {isToday && (
+                                <PlannerBadge tone="info">오늘</PlannerBadge>
                             )}
-                        </ul>
-                    ) : (
-                        <p className="text-sm">
-                            {untimedCount > 0
-                                ? '시간표가 비어 있어요.'
-                                : '등록된 일정이 없어요.'}
-                        </p>
-                    )}
-                </div>
-            </Card>
+                        </div>
+                        <h2 className="mt-1 text-lg tabular-nums">
+                            <time dateTime={planDate}>
+                                {dateLabel(planDate)}
+                            </time>
+                        </h2>
+                    </div>
+                    <div
+                        id={countsId}
+                        className="flex flex-wrap gap-x-3 gap-y-1 text-sm tabular-nums xl:flex-col"
+                    >
+                        <span>
+                            일정 <strong>{timelineCount}건</strong>
+                        </span>
+                        <span>
+                            시간 미정 <strong>{untimedCount}건</strong>
+                        </span>
+                    </div>
+                    <div
+                        id={agendaId}
+                        className="border-t border-gray-200 pt-3 dark:border-gray-700"
+                    >
+                        {items.length ? (
+                            <ul className="flex flex-col gap-2 text-sm">
+                                {items.map((item) => (
+                                    <li
+                                        key={item.kind + ':' + item.id}
+                                        className="flex min-w-0 flex-wrap gap-x-2 xl:flex-col"
+                                    >
+                                        <time
+                                            className="tabular-nums"
+                                            dateTime={item.startsAt}
+                                        >
+                                            {formatScheduleTime(
+                                                item.startsAt,
+                                                planDate,
+                                            )}
+                                        </time>
+                                        <span className="min-w-0 font-semibold text-gray-900 [overflow-wrap:anywhere] dark:text-gray-100">
+                                            {item.title}
+                                        </span>
+                                    </li>
+                                ))}
+                                {additionalCount > 0 && (
+                                    <li>외 {additionalCount}건</li>
+                                )}
+                            </ul>
+                        ) : (
+                            <p className="text-sm">
+                                {untimedCount > 0
+                                    ? '시간표가 비어 있어요.'
+                                    : '등록된 일정이 없어요.'}
+                            </p>
+                        )}
+                    </div>
+                </Card>
+            </Link>
         </li>
     )
 }
@@ -185,56 +200,77 @@ const Weekly = () => {
     }, [data, focusDate, location.key])
 
     return (
-        <div className="flex min-w-0 flex-col gap-4 pb-6" lang="ko">
-            <h1 className="text-2xl font-bold">주간</h1>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-xl" aria-live="polite">
-                    {weekRange(startDate, shiftDate(startDate, 6))}
-                </h2>
+        <section
+            aria-labelledby="weekly-heading"
+            className="flex min-w-0 flex-col gap-4 pb-6"
+            lang="ko"
+        >
+            <header className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                    <h1 id="weekly-heading" className="text-2xl font-bold">
+                        주간
+                    </h1>
+                    <p
+                        className="mt-1 font-medium tabular-nums"
+                        aria-live="polite"
+                    >
+                        {weekRange(startDate, shiftDate(startDate, 6))}
+                    </p>
+                </div>
                 <div
                     className="flex flex-wrap gap-2"
                     role="group"
                     aria-label="주 이동"
                 >
-                    <Button
+                    <div className="flex gap-1.5">
+                        <PlannerButton
+                            type="button"
+                            tone="info"
+                            aria-label="이전 주"
+                            icon={<HiChevronLeft aria-hidden="true" />}
+                            disabled={!supportedWeek(previous)}
+                            aria-disabled={!supportedWeek(previous)}
+                            onClick={() => setQuery({ week: previous })}
+                        />
+                        <PlannerButton
+                            type="button"
+                            tone="info"
+                            aria-label="다음 주"
+                            icon={<HiChevronRight aria-hidden="true" />}
+                            disabled={!supportedWeek(next)}
+                            aria-disabled={!supportedWeek(next)}
+                            onClick={() => setQuery({ week: next })}
+                        />
+                    </div>
+                    <PlannerButton
                         type="button"
-                        aria-label="이전 주"
-                        icon={<HiChevronLeft aria-hidden="true" />}
-                        disabled={!supportedWeek(previous)}
-                        onClick={() => setQuery({ week: previous })}
-                    />
-                    <Button
-                        type="button"
-                        aria-label="다음 주"
-                        icon={<HiChevronRight aria-hidden="true" />}
-                        disabled={!supportedWeek(next)}
-                        onClick={() => setQuery({ week: next })}
-                    />
-                    <Button
-                        type="button"
+                        tone="info"
+                        icon={<HiOutlineCalendar aria-hidden="true" />}
                         onClick={() => setQuery({ week: current })}
                     >
                         이번 주
-                    </Button>
+                    </PlannerButton>
                 </div>
-            </div>
+            </header>
             {error && (
-                <div className="flex flex-col gap-2" role="alert">
+                <div role="alert">
                     <Alert type="danger" duration={0}>
-                        {scheduleErrorMessage(
-                            error,
-                            '주간 일정을 불러오지 못했습니다.',
-                        )}
-                    </Alert>
-                    <div>
-                        <Button
+                        <p>
+                            {scheduleErrorMessage(
+                                error,
+                                '주간 일정을 불러오지 못했습니다.',
+                            )}
+                        </p>
+                        <PlannerButton
                             type="button"
+                            size="sm"
+                            className="mt-2"
                             loading={isValidating}
                             onClick={() => void mutate()}
                         >
                             다시 시도
-                        </Button>
-                    </div>
+                        </PlannerButton>
+                    </Alert>
                 </div>
             )}
             {!data && !error && (
@@ -267,7 +303,7 @@ const Weekly = () => {
                     </ol>
                 </>
             )}
-        </div>
+        </section>
     )
 }
 

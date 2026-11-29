@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router'
-import Button from '@/components/ui/Button'
+import { HiCheck, HiReply } from 'react-icons/hi'
+import PlannerButton from '@/components/shared/planner/PlannerButton'
 import type { Task } from '@/services/TaskService'
 
 export type TodayTaskCompletion = (
@@ -29,9 +30,17 @@ const TodayTaskActions = ({
             aria-label={task.title + ' 조작'}
             aria-busy={pending}
         >
-            <Button
+            <PlannerButton
                 type="button"
                 size="sm"
+                tone={task.completedAt ? 'neutral' : 'success'}
+                icon={
+                    task.completedAt ? (
+                        <HiReply aria-hidden="true" />
+                    ) : (
+                        <HiCheck aria-hidden="true" />
+                    )
+                }
                 aria-label={task.title + ' ' + action}
                 aria-disabled={pending}
                 onClick={(event) => {
@@ -54,17 +63,18 @@ const TodayTaskActions = ({
                 }}
             >
                 {action}
-            </Button>
-            <Button
+            </PlannerButton>
+            <PlannerButton
                 type="button"
                 size="sm"
+                tone="info"
                 aria-label={task.title + ' ' + detail}
                 onClick={() =>
                     void navigate('/tasks?edit=' + encodeURIComponent(task.id))
                 }
             >
                 {detail}
-            </Button>
+            </PlannerButton>
         </div>
     )
 }

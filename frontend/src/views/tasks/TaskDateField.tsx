@@ -1,7 +1,7 @@
 import dayjs from 'dayjs'
 import 'dayjs/locale/ko'
 import { useRef } from 'react'
-import Button from '@/components/ui/Button'
+import PlannerButton from '@/components/shared/planner/PlannerButton'
 import DatePicker from '@/components/ui/DatePicker'
 import { FormItem } from '@/components/ui/Form'
 import {
@@ -80,7 +80,7 @@ const TaskDateField = ({
                     />
                 </div>
                 {value && onClear && (
-                    <Button
+                    <PlannerButton
                         type="button"
                         className="shrink-0"
                         disabled={disabled}
@@ -90,7 +90,7 @@ const TaskDateField = ({
                         }}
                     >
                         비우기
-                    </Button>
+                    </PlannerButton>
                 )}
             </div>
         </FormItem>

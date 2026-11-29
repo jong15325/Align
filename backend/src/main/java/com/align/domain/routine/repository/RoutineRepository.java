@@ -15,6 +15,8 @@ import jakarta.persistence.LockModeType;
 
 public interface RoutineRepository extends JpaRepository<Routine, Long> {
 
+    List<Routine> findByDeletedAtUtcIsNullOrderByIdAsc();
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select routine from Routine routine where routine.id = :id")
     Optional<Routine> findForUpdate(@Param("id") long id);

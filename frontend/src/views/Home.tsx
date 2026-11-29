@@ -8,11 +8,11 @@ import {
     HiPlus,
 } from 'react-icons/hi'
 import Alert from '@/components/ui/Alert'
-import Button from '@/components/ui/Button'
+import PlannerBadge from '@/components/shared/planner/PlannerBadge'
+import PlannerButton from '@/components/shared/planner/PlannerButton'
 import Card from '@/components/ui/Card'
 import Input from '@/components/ui/Input'
 import Skeleton from '@/components/ui/Skeleton'
-import Tag from '@/components/ui/Tag'
 import { HEADER_HEIGHT } from '@/constants/theme.constant'
 import { dayItemKey } from '@/services/ScheduleService'
 import type {
@@ -35,6 +35,7 @@ import TodayTaskActions from './schedule/TodayTaskActions'
 import LinkedTasksPanel from './schedule/LinkedTasksPanel'
 import TagList from './tags/TagList'
 import { scheduleErrorMessage } from './schedule/scheduleErrors'
+import { scheduleStatusBadge } from './schedule/scheduleStatusTone'
 import {
     formatPlanDate,
     formatScheduleRange,
@@ -254,10 +255,11 @@ const Home = () => {
                         role="group"
                         aria-label="계획 날짜 이동"
                     >
-                        <Button
+                        <PlannerButton
                             type="button"
                             size="sm"
                             className={`shrink-0 ${focusClass}`}
+                            tone="info"
                             icon={<HiChevronLeft aria-hidden="true" />}
                             disabled={date === minScheduleDate}
                             aria-label="이전 날"
@@ -278,20 +280,22 @@ const Home = () => {
                         <span className="sr-only" aria-live="polite">
                             {date}
                         </span>
-                        <Button
+                        <PlannerButton
                             type="button"
                             size="sm"
                             className={`shrink-0 ${focusClass}`}
+                            tone="info"
                             icon={<HiChevronRight aria-hidden="true" />}
                             disabled={date === maxScheduleDate}
                             aria-label="다음 날"
                             onClick={() => navigateToDate(shiftDate(date, 1))}
                         />
                     </div>
-                    <Button
+                    <PlannerButton
                         type="button"
                         size="sm"
                         className={focusClass}
+                        tone="info"
                         aria-label="오늘로 돌아가기"
                         onClick={() => {
                             clearFeedback()
@@ -299,11 +303,12 @@ const Home = () => {
                         }}
                     >
                         오늘
-                    </Button>
-                    <Button
+                    </PlannerButton>
+                    <PlannerButton
                         id="today-add-schedule"
                         type="button"
                         size="sm"
+                        tone="accent"
                         variant="solid"
                         className={focusClass}
                         icon={<HiPlus aria-hidden="true" />}
@@ -318,11 +323,12 @@ const Home = () => {
                         }}
                     >
                         추가
-                    </Button>
+                    </PlannerButton>
                     {weekOrigin && (
-                        <Button
+                        <PlannerButton
                             type="button"
                             size="sm"
+                            tone="info"
                             onClick={() =>
                                 void navigate(
                                     '/weekly?week=' + weekOrigin.fromWeek,
@@ -335,7 +341,7 @@ const Home = () => {
                             }
                         >
                             주간으로 돌아가기
-                        </Button>
+                        </PlannerButton>
                     )}
                 </div>
             </header>
@@ -381,9 +387,11 @@ const Home = () => {
                             className={`grid gap-2.5 sm:gap-3 ${currentEntry ? 'sm:grid-cols-2' : ''}`}
                         >
                             {currentEntry && (
-                                <div className="min-w-0 rounded-xl bg-primary-subtle px-4 py-3">
-                                    <dt className="text-sm font-semibold">
-                                        지금
+                                <div className="min-w-0 rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 dark:border-emerald-900 dark:bg-emerald-950/40">
+                                    <dt>
+                                        <PlannerBadge dot tone="success">
+                                            지금
+                                        </PlannerBadge>
                                     </dt>
                                     <dd className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                                         <span className="text-base font-bold text-gray-900 [overflow-wrap:anywhere] dark:text-gray-50">
@@ -396,10 +404,11 @@ const Home = () => {
                                             entry={currentEntry}
                                             date={date}
                                         />
-                                        <Button
+                                        <PlannerButton
                                             key={currentEntry.id}
                                             type="button"
                                             size="sm"
+                                            tone="success"
                                             icon={
                                                 <HiCheck aria-hidden="true" />
                                             }
@@ -415,12 +424,16 @@ const Home = () => {
                                             }
                                         >
                                             완료
-                                        </Button>
+                                        </PlannerButton>
                                     </dd>
                                 </div>
                             )}
-                            <div className="min-w-0 rounded-xl bg-gray-100 px-4 py-3 dark:bg-gray-700/50">
-                                <dt className="text-sm font-semibold">다음</dt>
+                            <div className="min-w-0 rounded-xl border border-sky-100 bg-sky-50 px-4 py-3 dark:border-sky-900 dark:bg-sky-950/40">
+                                <dt>
+                                    <PlannerBadge tone="info">
+                                        다음
+                                    </PlannerBadge>
+                                </dt>
                                 <dd className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
                                     <span className="text-base font-bold text-gray-900 [overflow-wrap:anywhere] dark:text-gray-50">
                                         {nextEntry?.title ??
@@ -457,7 +470,7 @@ const Home = () => {
                     <a
                         key={id}
                         href={`#${id}`}
-                        className={`button button-press-feedback inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-700 hover:border-primary hover:text-primary-deep dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 ${focusClass}`}
+                        className={`button button-press-feedback inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 text-sm font-semibold text-sky-800 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-200 dark:hover:bg-sky-900/60 ${focusClass}`}
                         onClick={jumpToSection}
                     >
                         {title}
@@ -485,7 +498,7 @@ const Home = () => {
                                         className="flex gap-1.5"
                                         role="group"
                                     >
-                                        <Button
+                                        <PlannerButton
                                             type="button"
                                             size="sm"
                                             variant={
@@ -493,6 +506,7 @@ const Home = () => {
                                                     ? 'default'
                                                     : 'solid'
                                             }
+                                            tone="info"
                                             aria-pressed={!showCircular}
                                             className={focusClass}
                                             onClick={() =>
@@ -500,8 +514,8 @@ const Home = () => {
                                             }
                                         >
                                             목록
-                                        </Button>
-                                        <Button
+                                        </PlannerButton>
+                                        <PlannerButton
                                             type="button"
                                             size="sm"
                                             variant={
@@ -509,6 +523,7 @@ const Home = () => {
                                                     ? 'solid'
                                                     : 'default'
                                             }
+                                            tone="info"
                                             aria-pressed={showCircular}
                                             className={focusClass}
                                             onClick={() =>
@@ -516,7 +531,7 @@ const Home = () => {
                                             }
                                         >
                                             원형
-                                        </Button>
+                                        </PlannerButton>
                                     </div>
                                 </div>
                             ),
@@ -539,15 +554,16 @@ const Home = () => {
                                         )}
                                     </Alert>
                                 </div>
-                                <Button
+                                <PlannerButton
                                     type="button"
                                     size="sm"
+                                    tone="info"
                                     loading={isValidating}
                                     aria-disabled={isValidating}
                                     onClick={refreshCurrentDay}
                                 >
                                     다시 불러오기
-                                </Button>
+                                </PlannerButton>
                             </div>
                         )}
                         {!data && !error && (
@@ -562,16 +578,20 @@ const Home = () => {
                                 />
                             </div>
                         )}
+                        {showCircular && data && (
+                            <CircularTimetable
+                                schedule={schedule}
+                                planDate={date}
+                                serverNow={data.serverNow}
+                            />
+                        )}
                         {data && schedule.length === 0 && (
                             <p>등록된 일정이 없습니다.</p>
                         )}
                         {showCircular && schedule.length > 0 && (
-                            <>
-                                <CircularTimetable schedule={schedule} />
-                                <h3 className="mb-4 text-base font-semibold">
-                                    일정 상세
-                                </h3>
-                            </>
+                            <h3 className="mb-4 text-base font-semibold">
+                                일정 상세
+                            </h3>
                         )}
                         {schedule.length > 0 && (
                             <ScheduleTimeline
@@ -609,7 +629,17 @@ const Home = () => {
                                             {title}
                                         </h2>
                                     ),
-                                    extra: items && <Tag>{items.length}건</Tag>,
+                                    extra: items && (
+                                        <PlannerBadge
+                                            tone={
+                                                items.length > 0
+                                                    ? 'warning'
+                                                    : 'neutral'
+                                            }
+                                        >
+                                            {items.length}건
+                                        </PlannerBadge>
+                                    ),
                                 }}
                             >
                                 {items && items.length > 0 ? (
@@ -623,15 +653,30 @@ const Home = () => {
                                                     <p className="text-base font-semibold text-gray-900 [overflow-wrap:anywhere] dark:text-gray-50">
                                                         {entry.title}
                                                     </p>
-                                                    {entry.kind ===
-                                                        'ROUTINE_OCCURRENCE' && (
-                                                        <Tag>
+                                                    {entry.kind === 'TASK' ? (
+                                                        <PlannerBadge
+                                                            tone={
+                                                                entry.completedAt
+                                                                    ? 'success'
+                                                                    : 'neutral'
+                                                            }
+                                                        >
+                                                            {entry.completedAt
+                                                                ? '완료'
+                                                                : '미완료'}
+                                                        </PlannerBadge>
+                                                    ) : (
+                                                        <PlannerBadge
+                                                            {...scheduleStatusBadge[
+                                                                entry.status
+                                                            ]}
+                                                        >
                                                             {
                                                                 scheduleStatusLabels[
                                                                     entry.status
                                                                 ]
                                                             }
-                                                        </Tag>
+                                                        </PlannerBadge>
                                                     )}
                                                 </div>
                                                 <TagList tags={entry.tags} />

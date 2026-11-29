@@ -105,6 +105,13 @@ export const updateRoutineLifecycle = (
         data,
     })
 
+export const deleteRoutine = (id: string, version: number) =>
+    ApiService.fetchDataWithAxios<void>({
+        url: routineUrl(id),
+        method: 'delete',
+        params: { version },
+    })
+
 export const getOccurrence = (id: string) =>
     ApiService.fetchDataWithAxios<RoutineOccurrence>({
         url: occurrenceUrl(id),

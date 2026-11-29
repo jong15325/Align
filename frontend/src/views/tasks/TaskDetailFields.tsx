@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import Button from '@/components/ui/Button'
+import PlannerButton from '@/components/shared/planner/PlannerButton'
 import { Form, FormItem } from '@/components/ui/Form'
 import Input from '@/components/ui/Input'
 import Radio from '@/components/ui/Radio'
@@ -225,10 +225,7 @@ const TaskDetailFields = ({
                     return
                 }
                 if (!timePattern.test(draft.startTime)) {
-                    reject(
-                        'startTime',
-                        '시작 시각을 24시간 형식으로 입력해 주세요.',
-                    )
+                    reject('startTime', '시작 시각을 입력해 주세요.')
                     return
                 }
                 placement.startsAt =
@@ -379,7 +376,7 @@ const TaskDetailFields = ({
                                         최신 일정 ·{' '}
                                         {describeTaskParent(currentFallback)}
                                     </p>
-                                    <Button
+                                    <PlannerButton
                                         type="button"
                                         size="sm"
                                         disabled={saving}
@@ -392,7 +389,7 @@ const TaskDetailFields = ({
                                         }
                                     >
                                         최신 날짜 적용
-                                    </Button>
+                                    </PlannerButton>
                                 </div>
                             )}
                         </div>
@@ -453,17 +450,15 @@ const TaskDetailFields = ({
                         </Radio.Group>
                     </fieldset>
                     <FormItem
-                        className="!mb-0"
-                        label="시작 시각 (24시간)"
+                        className="!mb-0 min-w-0"
+                        label="시작 시각"
                         htmlFor={fieldId('startTime')}
                     >
                         <Input
                             {...fieldProps('startTime')}
                             required
-                            autoComplete="off"
-                            maxLength={5}
-                            placeholder="예 09:30"
-                            spellCheck={false}
+                            type="time"
+                            className="min-w-0 max-w-full"
                             value={draft.startTime}
                             disabled={saving}
                             invalid={fieldError?.field === 'startTime'}
@@ -489,30 +484,37 @@ const TaskDetailFields = ({
             )}
             {notice}
             {updates && (
-                <Button
+                <PlannerButton
                     type="button"
                     size="sm"
+                    tone="warning"
                     className="self-start"
                     disabled={saving}
                     onClick={acceptLatestPlacement}
                 >
                     최신 배치 사용
-                </Button>
+                </PlannerButton>
             )}
-            <div className="flex flex-wrap gap-2">
-                <Button
+            <div className="planner-dialog-actions">
+                <PlannerButton
                     id={taskDetailDeleteId}
                     type="button"
-                    className="mr-auto text-error"
+                    tone="danger"
+                    variant="plain"
+                    className="mr-auto"
                     disabled={saving || blocked}
                     onClick={onDelete}
                 >
                     삭제
-                </Button>
-                <Button type="button" disabled={saving} onClick={onClose}>
+                </PlannerButton>
+                <PlannerButton
+                    type="button"
+                    disabled={saving}
+                    onClick={onClose}
+                >
                     취소
-                </Button>
-                <Button
+                </PlannerButton>
+                <PlannerButton
                     type="submit"
                     variant="solid"
                     loading={saving}
@@ -520,7 +522,7 @@ const TaskDetailFields = ({
                     aria-disabled={saving || blocked}
                 >
                     저장
-                </Button>
+                </PlannerButton>
             </div>
         </Form>
     )

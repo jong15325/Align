@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import useSWR from 'swr'
-import Button from '@/components/ui/Button'
+import PlannerButton from '@/components/shared/planner/PlannerButton'
 import Select from '@/components/ui/Select'
 import { getTags, tagsKey } from '@/services/TagService'
 
@@ -32,6 +32,12 @@ const TagPicker = ({ value, onChange, disabled, inputId }: Props) => {
                 isDisabled={disabled || !data}
                 isLoading={isLoading}
                 options={options}
+                classNames={{
+                    multiValue: () => 'select-multi-value max-w-full min-w-0',
+                    multiValueLabel: () => 'select-multi-value-label min-w-0',
+                    multiValueRemove: () =>
+                        'select-multi-value-remove shrink-0',
+                }}
                 formatOptionLabel={(option) => (
                     <span className="min-w-0 [overflow-wrap:anywhere]">
                         {option.label}
@@ -56,14 +62,14 @@ const TagPicker = ({ value, onChange, disabled, inputId }: Props) => {
                     <p role="alert" className="text-sm text-error">
                         태그를 불러오지 못했습니다.
                     </p>
-                    <Button
+                    <PlannerButton
                         type="button"
                         size="xs"
                         disabled={disabled}
                         onClick={() => void mutate()}
                     >
                         다시 불러오기
-                    </Button>
+                    </PlannerButton>
                 </div>
             )}
         </div>

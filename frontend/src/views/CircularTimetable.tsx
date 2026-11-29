@@ -1,5 +1,7 @@
+import PlannerBadge from '@/components/shared/planner/PlannerBadge'
 import { dayItemKey } from '@/services/ScheduleService'
 import type { ScheduleStatus, TimedDayItem } from '@/services/ScheduleService'
+import { scheduleStatusBadge } from './schedule/scheduleStatusTone'
 import {
     minutesPerDay,
     scheduleStatusLabels,
@@ -14,7 +16,7 @@ const statusColors = {
     SCHEDULED: 'var(--timetable-pending)',
     SKIPPED: 'var(--timetable-skipped)',
 }
-const statusOrder = Object.keys(statusColors) as (keyof typeof statusColors)[]
+const statusOrder = Object.keys(statusColors) as ScheduleStatus[]
 const dialStatus = (entry: TimedDayItem): ScheduleStatus =>
     entry.kind === 'TASK'
         ? entry.completedAt
@@ -23,6 +25,30 @@ const dialStatus = (entry: TimedDayItem): ScheduleStatus =>
         : entry.status
 
 const hours = Array.from({ length: 24 }, (_, hour) => hour)
+const timeTrackRadius = 36.75
+const millisPerDay = minutesPerDay * 60_000
+const seoulClock = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Seoul',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+})
+
+const readSeoulClock = (serverNow: string) => {
+    const { year, month, day, hour, minute } = Object.fromEntries(
+        seoulClock
+            .formatToParts(new Date(serverNow))
+            .map(({ type, value }) => [type, value]),
+    )
+    return {
+        dayStart: Date.parse(`${year}-${month}-${day}T00:00:00Z`),
+        minute: Number(hour) * 60 + Number(minute),
+        time: hour + ':' + minute,
+    }
+}
 
 const dialPosition = (turn: number, radius: number) => {
     const angle = turn * 2 * Math.PI
@@ -60,25 +86,41 @@ const placeOnRings = (entries: DialEntry[]) => {
 }
 
 const ScheduleDial = ({
-    entries,
+    rings,
     label,
+    dayStart,
+    clock,
 }: {
-    entries: DialEntry[]
+    rings: DialEntry[][]
     label: string
+    dayStart: number
+    clock: ReturnType<typeof readSeoulClock>
 }) => {
-    const rings = placeOnRings(entries)
     const ringStep = Math.min(6.4, 18 / Math.max(1, rings.length))
     const width = ringStep * 0.78
-    const outerRadius = 34.5
+    const outerRadius = 32
     const pointSize = `${Math.min(4.5, ringStep * 0.84)}%`
-    const statuses = new Set(entries.map(({ entry }) => dialStatus(entry)))
+    const showCurrentTime = dayStart === clock.dayStart
+    const elapsedTurn =
+        dayStart < clock.dayStart
+            ? 1
+            : showCurrentTime
+              ? clock.minute / minutesPerDay
+              : 0
 
     return (
         <figure aria-label={`${label} 24시간 원형 시간표`} className="min-w-0">
             <div
                 aria-hidden="true"
-                className="relative mx-auto aspect-square w-full max-w-90 tabular-nums"
+                className="pointer-events-none relative mx-auto aspect-square w-full max-w-90 tabular-nums"
             >
+                <div
+                    className="absolute"
+                    style={{
+                        ...ringStyle(timeTrackRadius, 2.25),
+                        backgroundImage: `conic-gradient(var(--timetable-elapsed) 0turn ${elapsedTurn}turn, var(--timetable-upcoming) ${elapsedTurn}turn 1turn)`,
+                    }}
+                />
                 <div
                     className="absolute bg-gray-200 dark:bg-gray-700"
                     style={ringStyle(outerRadius, width)}
@@ -88,7 +130,7 @@ const ScheduleDial = ({
                         key={hour}
                         className={`absolute w-px rounded-full ${hour % 3 === 0 ? 'h-[2.5%] bg-gray-500 dark:bg-gray-400' : 'h-[1.5%] bg-gray-300 dark:bg-gray-600'}`}
                         style={{
-                            ...dialPosition(hour / 24, 39.25),
+                            ...dialPosition(hour / 24, 40.25),
                             transform: `translate(-50%, -50%) rotate(${hour * 15}deg)`,
                         }}
                     />
@@ -99,13 +141,18 @@ const ScheduleDial = ({
                         <span
                             key={hour}
                             className="absolute -translate-1/2 text-xs font-semibold text-gray-700 dark:text-gray-200 sm:text-sm"
-                            style={dialPosition(hour / 24, 45)}
+                            style={dialPosition(hour / 24, 46)}
                         >
                             {String(hour).padStart(2, '0')}
                         </span>
                     ))}
-                <div className="absolute inset-[29%] grid place-items-center text-center text-sm font-bold text-gray-700 dark:text-gray-200 sm:text-lg">
+                <div className="absolute inset-[34%] flex flex-col items-center justify-center gap-0.5 text-center text-sm font-bold text-gray-700 dark:text-gray-200 sm:text-base">
                     {label}
+                    {showCurrentTime && (
+                        <span className="whitespace-nowrap text-base text-sky-800 sm:text-xl dark:text-sky-200">
+                            {clock.time}
+                        </span>
+                    )}
                 </div>
                 {rings.flatMap((ring, index) => {
                     const radius = outerRadius - index * ringStep
@@ -143,34 +190,33 @@ const ScheduleDial = ({
                         )
                     })
                 })}
+                {showCurrentTime && (
+                    <span
+                        className="absolute size-[4.25%] -translate-1/2 rounded-full border-2 border-gray-50 bg-sky-700 dark:border-gray-900 dark:bg-sky-300"
+                        style={dialPosition(elapsedTurn, timeTrackRadius)}
+                    />
+                )}
             </div>
-            <figcaption className="mt-1 grid justify-items-center gap-1.5 text-center text-xs text-gray-600 dark:text-gray-300 sm:text-sm">
-                <ul className="flex flex-wrap justify-center gap-x-3 gap-y-1">
-                    {statusOrder
-                        .filter((status) => statuses.has(status))
-                        .map((status) => (
-                            <li
-                                key={status}
-                                className="inline-flex items-center gap-1.5"
-                            >
-                                <span
-                                    aria-hidden="true"
-                                    className="size-2 rounded-full"
-                                    style={{
-                                        backgroundColor: statusColors[status],
-                                    }}
-                                />
-                                {scheduleStatusLabels[status]}
-                            </li>
-                        ))}
-                </ul>
-                {rings.length > 1 && <p>안쪽 띠는 겹친 일정입니다.</p>}
-            </figcaption>
+            {showCurrentTime && (
+                <figcaption className="sr-only">
+                    현재 시각 {clock.time}
+                </figcaption>
+            )}
         </figure>
     )
 }
 
-const CircularTimetable = ({ schedule }: { schedule: TimedDayItem[] }) => {
+const CircularTimetable = ({
+    schedule,
+    planDate,
+    serverNow,
+}: {
+    schedule: TimedDayItem[]
+    planDate: string
+    serverNow: string
+}) => {
+    const clock = readSeoulClock(serverNow)
+    const dayStart = Date.parse(`${planDate}T00:00:00Z`)
     const spans = schedule.map((entry) => scheduleTimeSpan(entry))
     const days = [0, minutesPerDay].map((offset) =>
         spans
@@ -184,19 +230,77 @@ const CircularTimetable = ({ schedule }: { schedule: TimedDayItem[] }) => {
                 end: Math.min(minutesPerDay, end - offset),
             })),
     )
+    const dailyRings = days.map(placeOnRings)
+    const statuses = new Set(schedule.map(dialStatus))
 
     return (
         <div
-            className="mb-5 grid gap-3 rounded-xl border border-gray-200 bg-gray-50 px-2 py-3 sm:grid-cols-[repeat(auto-fit,minmax(min(12rem,100%),1fr))] sm:px-4 dark:border-gray-700 dark:bg-gray-900/50
-                [--timetable-progress:var(--primary-deep)] [--timetable-completed:var(--color-emerald-700)] [--timetable-pending:var(--gray-700)] [--timetable-skipped:var(--gray-500)]
-                dark:[--timetable-progress:var(--primary-mild)] dark:[--timetable-completed:var(--color-emerald-300)] dark:[--timetable-pending:var(--gray-200)] dark:[--timetable-skipped:var(--gray-400)]"
+            className="mb-5 grid touch-pan-y touch-pinch-zoom gap-3 rounded-xl border border-gray-200 bg-gray-50 px-2 py-3 sm:grid-cols-[repeat(auto-fit,minmax(min(12rem,100%),1fr))] sm:px-4 dark:border-gray-700 dark:bg-gray-900/50
+                [--timetable-elapsed:var(--color-sky-700)] [--timetable-upcoming:var(--gray-300)]
+                [--timetable-progress:var(--color-emerald-500)] [--timetable-completed:var(--color-emerald-800)] [--timetable-pending:var(--color-sky-700)] [--timetable-skipped:var(--gray-600)]
+                dark:[--timetable-elapsed:var(--color-sky-300)] dark:[--timetable-upcoming:var(--gray-700)]
+                dark:[--timetable-progress:var(--color-emerald-200)] dark:[--timetable-completed:var(--color-emerald-500)] dark:[--timetable-pending:var(--color-sky-400)] dark:[--timetable-skipped:var(--gray-400)]"
         >
-            {days[0].length > 0 && (
-                <ScheduleDial entries={days[0]} label="당일" />
+            <ScheduleDial
+                rings={dailyRings[0]}
+                label="당일"
+                dayStart={dayStart}
+                clock={clock}
+            />
+            {dailyRings[1].length > 0 && (
+                <ScheduleDial
+                    rings={dailyRings[1]}
+                    label="다음 날"
+                    dayStart={dayStart + millisPerDay}
+                    clock={clock}
+                />
             )}
-            {days[1].length > 0 && (
-                <ScheduleDial entries={days[1]} label="다음 날" />
-            )}
+            <div className="col-span-full grid justify-items-center gap-2 text-center text-sm text-gray-700 dark:text-gray-300">
+                <ul
+                    className="flex flex-wrap justify-center gap-2"
+                    aria-label="바깥 시간 띠"
+                >
+                    <li>
+                        <PlannerBadge tone="info">
+                            <span
+                                aria-hidden="true"
+                                className="size-2 rounded-sm bg-(--timetable-elapsed)"
+                            />
+                            지난 시간
+                        </PlannerBadge>
+                    </li>
+                    <li>
+                        <PlannerBadge>
+                            <span
+                                aria-hidden="true"
+                                className="size-2 rounded-sm border border-gray-400 bg-(--timetable-upcoming)"
+                            />
+                            남은 시간
+                        </PlannerBadge>
+                    </li>
+                </ul>
+                {statuses.size > 0 && (
+                    <ul
+                        className="flex flex-wrap justify-center gap-2"
+                        aria-label="일정 상태"
+                    >
+                        {statusOrder
+                            .filter((status) => statuses.has(status))
+                            .map((status) => (
+                                <li key={status}>
+                                    <PlannerBadge
+                                        {...scheduleStatusBadge[status]}
+                                    >
+                                        {scheduleStatusLabels[status]}
+                                    </PlannerBadge>
+                                </li>
+                            ))}
+                    </ul>
+                )}
+                {dailyRings.some((rings) => rings.length > 1) && (
+                    <p>안쪽 일정 띠는 겹친 일정입니다.</p>
+                )}
+            </div>
         </div>
     )
 }

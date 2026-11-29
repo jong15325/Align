@@ -1,6 +1,7 @@
 package com.align.domain.routine.service;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -11,7 +12,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -62,7 +62,7 @@ public class RoutineService {
 
     @Transactional(readOnly = true)
     public List<RoutineResponse> findAll(Long tagId) {
-        List<Routine> all = routines.findAll(Sort.by("id"));
+        List<Routine> all = routines.findByDeletedAtUtcIsNullOrderByIdAsc();
         List<RoutineRule> currentRules = rules.findCurrentRules();
         Map<Long, List<RoutineRule>> rulesByRoutine = currentRules.stream()
             .collect(Collectors.groupingBy(RoutineRule::getRoutineId));
@@ -152,6 +152,22 @@ public class RoutineService {
         return responseToday(calendar);
     }
 
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void delete(long id, long version) {
+        Routine routine = findForUpdate(id);
+        validateVersion(routine, version);
+        if (routine.isDeleted()) {
+            throw new RoutineNotFoundException();
+        }
+        Instant now = clock.instant();
+        LocalDate today = LocalDate.ofInstant(now, ScheduleService.TIME_ZONE);
+        LocalDate endsBefore = routine.getEndsBefore();
+        if (endsBefore == null || endsBefore.isAfter(today)) {
+            throw new RoutineValidationException("종료가 적용된 루틴만 삭제할 수 있습니다.");
+        }
+        routine.delete(LocalDateTime.ofInstant(now, ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS));
+    }
+
     Routine findForUpdate(long id) {
         return routines.findForUpdate(id).orElseThrow(RoutineNotFoundException::new);
     }
@@ -220,9 +236,7 @@ public class RoutineService {
     }
 
     private void validateChange(Routine routine, LocalDate date, long version) {
-        if (routine.getVersion() != version) {
-            throw new RoutineVersionConflictException(routine.getVersion());
-        }
+        validateVersion(routine, version);
         if (routine.getEndsBefore() != null) {
             throw new RoutineValidationException("종료한 루틴은 변경할 수 없습니다.");
         }
@@ -231,6 +245,12 @@ public class RoutineService {
         }
         if (date.isBefore(routine.getStartsOn())) {
             throw new RoutineValidationException("적용 날짜는 루틴 시작 날짜와 같거나 그 이후여야 합니다.");
+        }
+    }
+
+    private static void validateVersion(Routine routine, long version) {
+        if (routine.getVersion() != version) {
+            throw new RoutineVersionConflictException(routine.getVersion());
         }
     }
 

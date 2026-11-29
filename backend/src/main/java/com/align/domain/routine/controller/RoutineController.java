@@ -5,6 +5,7 @@ import static com.align.common.web.PlannerHttpValues.date;
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -20,6 +21,7 @@ import com.align.domain.routine.dto.RoutineRequests.CreateRequest;
 import com.align.domain.routine.dto.RoutineRequests.RuleEditRequest;
 import com.align.domain.routine.dto.RoutineResponse;
 import com.align.domain.routine.service.RoutineService;
+import com.align.domain.routine.service.RoutineService.RoutineValidationException;
 import com.align.domain.tag.controller.TagRequestValues;
 
 import jakarta.validation.Valid;
@@ -69,5 +71,14 @@ public class RoutineController {
     @PostMapping("/{id}/end")
     public RoutineResponse end(@PathVariable("id") long id, @Valid @RequestBody ActionRequest request) {
         return routines.end(id, date(request.effectiveDate(), "종료 날짜"), request.version());
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable("id") long id, @RequestParam(name = "version", required = false) Long version) {
+        if (version == null || version < 0) {
+            throw new RoutineValidationException("루틴 버전은 0 이상이어야 합니다.");
+        }
+        routines.delete(id, version);
     }
 }

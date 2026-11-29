@@ -1,6 +1,7 @@
 package com.align.domain.routine.entity;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -24,6 +25,9 @@ public class Routine {
     @Column(name = "ends_before")
     private LocalDate endsBefore;
 
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAtUtc;
+
     @Version
     @Column(nullable = false)
     private long version;
@@ -41,6 +45,14 @@ public class Routine {
 
     public void endBefore(LocalDate date) {
         endsBefore = date;
+    }
+
+    public boolean isDeleted() {
+        return deletedAtUtc != null;
+    }
+
+    public void delete(LocalDateTime nowUtc) {
+        deletedAtUtc = nowUtc;
     }
 
     public Long getId() {

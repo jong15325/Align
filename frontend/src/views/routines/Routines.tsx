@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { HiPlus } from 'react-icons/hi'
 import useSWR, { useSWRConfig } from 'swr'
 import { useSearchParams } from 'react-router'
+import PlannerBadge from '@/components/shared/planner/PlannerBadge'
+import PlannerButton from '@/components/shared/planner/PlannerButton'
+import type { PlannerTone } from '@/components/shared/planner/plannerTone'
 import Alert from '@/components/ui/Alert'
-import Button from '@/components/ui/Button'
 import Card from '@/components/ui/Card'
 import Skeleton from '@/components/ui/Skeleton'
-import Tag from '@/components/ui/Tag'
 import TagFilter from '@/views/tags/TagFilter'
 import TagList from '@/views/tags/TagList'
 import TagManagerButton from '@/views/tags/TagManagerButton'
@@ -19,25 +21,33 @@ import { scheduleErrorMessage } from '../schedule/scheduleErrors'
 import useSeoulDate from '../schedule/useSeoulDate'
 import RoutineDialog from './RoutineDialog'
 import type { RoutineDialogTarget } from './RoutineDialog'
-import { formatRoutineRange, formatRoutineWeekdays } from './routineRule'
+import {
+    canDeleteRoutine,
+    formatRoutineRange,
+    formatRoutineWeekdays,
+} from './routineRule'
 
 const headingId = 'routines-heading'
 const detailId = (id: string) => 'routine-detail-' + id
-const actionClass =
-    'min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+const rowActionClass = 'min-h-11 lg:min-h-10'
 
-const statusLabel = (routine: Routine, today: string) => {
+const statusBadge = (
+    routine: Routine,
+    today: string,
+): { label: string; tone: PlannerTone } => {
     if (routine.status === 'ENDED') {
         return routine.endsBefore && routine.endsBefore > today
-            ? '종료 예정'
-            : '종료'
+            ? { label: '종료 예정', tone: 'info' }
+            : { label: '종료', tone: 'neutral' }
     }
     if (routine.status === 'PAUSED') {
         return routine.pausedFrom && routine.pausedFrom > today
-            ? '일시정지 예정'
-            : '일시정지'
+            ? { label: '일시정지 예정', tone: 'info' }
+            : { label: '일시정지', tone: 'warning' }
     }
-    return routine.startsOn > today ? '시작 예정' : '사용 중'
+    return routine.startsOn > today
+        ? { label: '시작 예정', tone: 'info' }
+        : { label: '사용 중', tone: 'success' }
 }
 
 const RoutineRow = ({
@@ -53,25 +63,26 @@ const RoutineRow = ({
     const pauseAction = status === 'PAUSED' ? 'resume' : 'pause'
     const pauseLabel = status === 'PAUSED' ? '재개' : '일시정지'
     const detailLabel = status === 'ENDED' ? '상세' : '편집'
+    const badge = statusBadge(routine, today)
 
     return (
-        <li className="grid min-w-0 gap-x-4 gap-y-2 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center lg:grid-cols-[minmax(0,1fr)_minmax(5rem,auto)_minmax(5rem,auto)_auto_auto]">
-            <div className="min-w-0">
+        <li className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 py-4 lg:col-span-full lg:grid-cols-subgrid lg:items-center">
+            <div className="min-w-0 space-y-1.5">
                 <p className="font-semibold text-gray-900 [overflow-wrap:anywhere] dark:text-gray-100">
                     {rule.title}
                 </p>
                 <TagList tags={rule.tags} />
             </div>
-            <p className="min-w-0 sm:row-start-2 lg:row-start-auto">
-                {formatRoutineWeekdays(rule.weekdays)}
-            </p>
-            <p className="min-w-0 tabular-nums sm:col-start-1 lg:col-start-auto">
-                {formatRoutineRange(rule)}
-            </p>
-            <div className="sm:col-start-2 sm:row-start-1 sm:justify-self-end lg:col-start-auto lg:row-start-auto lg:justify-self-start">
-                <Tag>{statusLabel(routine, today)}</Tag>
+            <div className="col-span-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm md:col-span-1 md:self-center lg:contents">
+                <p>{formatRoutineWeekdays(rule.weekdays)}</p>
+                <p className="tabular-nums">{formatRoutineRange(rule)}</p>
+            </div>
+            <div className="col-start-2 row-start-1 justify-self-end lg:col-start-4 lg:justify-self-start">
+                <PlannerBadge tone={badge.tone} dot={badge.tone === 'success'}>
+                    {badge.label}
+                </PlannerBadge>
                 {status === 'PAUSED' && routine.resumedOn && (
-                    <p className="mt-1 text-sm tabular-nums">
+                    <p className="mt-1 text-xs tabular-nums">
                         재개 예정{' '}
                         <time dateTime={routine.resumedOn}>
                             {routine.resumedOn}
@@ -79,12 +90,12 @@ const RoutineRow = ({
                     </p>
                 )}
             </div>
-            <div className="flex flex-wrap gap-1 sm:col-start-2 sm:row-span-2 sm:row-start-2 sm:justify-end lg:col-start-auto lg:row-span-1 lg:row-start-auto">
-                <Button
+            <div className="col-span-2 flex flex-wrap gap-1.5 md:col-span-1 md:justify-self-end lg:col-start-5 lg:row-start-1 lg:justify-self-start">
+                <PlannerButton
                     id={detailId(id)}
                     type="button"
                     size="sm"
-                    className={actionClass}
+                    className={rowActionClass}
                     aria-label={`${rule.title} ${detailLabel}`}
                     aria-haspopup="dialog"
                     onClick={(event) =>
@@ -92,14 +103,19 @@ const RoutineRow = ({
                     }
                 >
                     {detailLabel}
-                </Button>
+                </PlannerButton>
                 {status !== 'ENDED' && (
                     <>
                         {(status !== 'PAUSED' || !routine.resumedOn) && (
-                            <Button
+                            <PlannerButton
                                 type="button"
                                 size="sm"
-                                className={actionClass}
+                                className={rowActionClass}
+                                tone={
+                                    pauseAction === 'resume'
+                                        ? 'success'
+                                        : 'warning'
+                                }
                                 aria-label={`${rule.title} ${pauseLabel}`}
                                 aria-haspopup="dialog"
                                 onClick={(event) =>
@@ -110,12 +126,13 @@ const RoutineRow = ({
                                 }
                             >
                                 {pauseLabel}
-                            </Button>
+                            </PlannerButton>
                         )}
-                        <Button
+                        <PlannerButton
                             type="button"
                             size="sm"
-                            className={actionClass}
+                            className={rowActionClass}
+                            tone="danger"
                             aria-label={`${rule.title} 종료`}
                             aria-haspopup="dialog"
                             onClick={(event) =>
@@ -126,8 +143,26 @@ const RoutineRow = ({
                             }
                         >
                             종료
-                        </Button>
+                        </PlannerButton>
                     </>
+                )}
+                {canDeleteRoutine(routine, today) && (
+                    <PlannerButton
+                        type="button"
+                        size="sm"
+                        className={rowActionClass}
+                        tone="danger"
+                        aria-label={`${rule.title} 삭제`}
+                        aria-haspopup="dialog"
+                        onClick={(event) =>
+                            onOpen(
+                                { action: 'delete', id },
+                                event.currentTarget,
+                            )
+                        }
+                    >
+                        삭제
+                    </PlannerButton>
                 )}
             </div>
         </li>
@@ -145,7 +180,6 @@ const Routines = () => {
     } = useSWR(routinesKey(tag), getRoutines)
     const { mutate } = useSWRConfig()
     const [dialog, setDialog] = useState<RoutineDialogTarget>()
-    const [notice, setNotice] = useState('')
     const loadedToday = useRef(today)
     const returnFocus = useRef<
         { element: HTMLElement; fallbackId: string } | undefined
@@ -166,7 +200,6 @@ const Routines = () => {
             element: trigger,
             fallbackId: 'id' in target ? detailId(target.id) : headingId,
         }
-        setNotice('')
         setDialog(target)
     }
 
@@ -184,8 +217,7 @@ const Routines = () => {
         })
     }
 
-    const applySaved = (saved: Routine, message: string) => {
-        setNotice(message)
+    const applySaved = (saved: Routine) => {
         if (tag) {
             refreshRelated()
             return
@@ -208,45 +240,51 @@ const Routines = () => {
         ).then(refreshRelated)
     }
 
+    const applyDeleted = async (id: string) => {
+        await mutate<Routine[]>(
+            (key) => Array.isArray(key) && key[0] === '/routines',
+            (routines) => routines?.filter((routine) => routine.id !== id),
+            { revalidate: false },
+        )
+        refreshRelated()
+    }
+
     return (
-        <section aria-labelledby={headingId} className="min-w-0 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-                <h1 id={headingId} tabIndex={-1}>
+        <section
+            aria-labelledby={headingId}
+            className="flex min-w-0 flex-col gap-4 pb-6"
+        >
+            <header className="flex flex-wrap items-center justify-between gap-3">
+                <h1 id={headingId} className="text-2xl font-bold" tabIndex={-1}>
                     반복 루틴
                 </h1>
-                <Button
+                <PlannerButton
                     type="button"
                     variant="solid"
-                    className={actionClass}
+                    tone="accent"
+                    icon={<HiPlus aria-hidden="true" />}
                     aria-haspopup="dialog"
                     onClick={(event) =>
                         open({ action: 'create' }, event.currentTarget)
                     }
                 >
-                    추가
-                </Button>
-            </div>
-            <div className="flex flex-wrap items-end justify-between gap-3">
-                <div className="w-full min-w-0 sm:max-w-xs">
-                    <TagFilter
-                        value={tag}
-                        onChange={(tagId) =>
-                            setQuery((previous) => {
-                                const next = new URLSearchParams(previous)
-                                if (tagId) next.set('tag', tagId)
-                                else next.delete('tag')
-                                return next
-                            })
-                        }
-                    />
-                </div>
+                    루틴 추가
+                </PlannerButton>
+            </header>
+            <div className="flex flex-wrap items-start gap-2">
+                <TagFilter
+                    value={tag}
+                    className="min-w-0 flex-1 basis-36 sm:w-56 sm:flex-none"
+                    onChange={(tagId) =>
+                        setQuery((previous) => {
+                            const next = new URLSearchParams(previous)
+                            if (tagId) next.set('tag', tagId)
+                            else next.delete('tag')
+                            return next
+                        })
+                    }
+                />
                 <TagManagerButton />
-            </div>
-            <div
-                className="[overflow-wrap:anywhere] empty:hidden"
-                role="status"
-            >
-                {notice}
             </div>
             {error && (
                 <div role="alert">
@@ -257,14 +295,14 @@ const Routines = () => {
                                 '루틴 목록을 불러오지 못했습니다.',
                             )}
                         </p>
-                        <Button
+                        <PlannerButton
                             type="button"
                             size="sm"
                             className="mt-2"
                             onClick={() => void refreshList()}
                         >
                             다시 불러오기
-                        </Button>
+                        </PlannerButton>
                     </Alert>
                 </div>
             )}
@@ -281,7 +319,7 @@ const Routines = () => {
                     {data.length ? (
                         <ul
                             aria-label="루틴 목록"
-                            className="divide-y divide-gray-200 dark:divide-gray-700"
+                            className="divide-y divide-gray-200 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(5rem,0.5fr)_minmax(6rem,0.8fr)_max-content_max-content] lg:gap-x-3 dark:divide-gray-700"
                         >
                             {data.map((routine) => (
                                 <RoutineRow
@@ -293,7 +331,11 @@ const Routines = () => {
                             ))}
                         </ul>
                     ) : (
-                        <p className="py-6">등록한 반복 루틴이 없습니다.</p>
+                        <p className="py-6">
+                            {tag
+                                ? '이 태그가 지정된 루틴이 없어요.'
+                                : '등록한 반복 루틴이 없습니다.'}
+                        </p>
                     )}
                 </Card>
             )}
@@ -302,6 +344,7 @@ const Routines = () => {
                     target={dialog}
                     today={today}
                     onSaved={applySaved}
+                    onDeleted={applyDeleted}
                     onRefresh={refreshRelated}
                     onClose={() => setDialog(undefined)}
                     onAfterClose={restoreFocus}

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import PlannerButton from '@/components/shared/planner/PlannerButton'
+import PlannerDialog from '@/components/shared/planner/PlannerDialog'
 import Alert from '@/components/ui/Alert'
-import Button from '@/components/ui/Button'
-import Dialog from '@/components/ui/Dialog'
 import Skeleton from '@/components/ui/Skeleton'
 import {
     deleteTask,
@@ -301,24 +301,22 @@ const TaskDetailDialog = ({
                 </div>
             )}
             {conflict === 'refresh' && (
-                <Button
+                <PlannerButton
                     type="button"
+                    tone="warning"
                     loading={saving}
                     onClick={() => void run(refreshConflict)}
                 >
                     최신 할 일 다시 불러오기
-                </Button>
+                </PlannerButton>
             )}
         </>
     )
 
     return (
-        <Dialog
+        <PlannerDialog
             isOpen
             aria={{ labelledby: taskDetailHeadingId, modal: true }}
-            bodyOpenClassName="overflow-hidden"
-            overlayClassName="overflow-y-auto overscroll-contain"
-            contentClassName="my-4 sm:my-8"
             closable={false}
             closeTimeoutMS={0}
             shouldCloseOnOverlayClick={false}
@@ -335,7 +333,7 @@ const TaskDetailDialog = ({
                 ref={heading}
                 id={taskDetailHeadingId}
                 tabIndex={-1}
-                className="mb-4 text-xl"
+                className="planner-dialog-title"
             >
                 {deleting ? '할 일 삭제' : '할 일 상세'}
             </h2>
@@ -384,25 +382,25 @@ const TaskDetailDialog = ({
                                 </ul>
                             )}
                             {notice}
-                            <div className="flex flex-wrap justify-end gap-2">
-                                <Button
+                            <div className="planner-dialog-actions">
+                                <PlannerButton
                                     ref={deleteCancel}
                                     type="button"
                                     disabled={saving}
                                     onClick={cancelDelete}
                                 >
                                     취소
-                                </Button>
-                                <Button
+                                </PlannerButton>
+                                <PlannerButton
                                     type="button"
                                     variant="solid"
-                                    className="bg-error hover:bg-error/90"
+                                    tone="danger"
                                     loading={saving}
                                     disabled={blocked}
                                     onClick={remove}
                                 >
                                     할 일 삭제
-                                </Button>
+                                </PlannerButton>
                             </div>
                         </div>
                     )}
@@ -422,9 +420,9 @@ const TaskDetailDialog = ({
                             />
                         </div>
                     )}
-                    <div className="flex flex-wrap justify-end gap-2">
+                    <div className="planner-dialog-actions">
                         {error && conflict !== 'missing' && (
-                            <Button
+                            <PlannerButton
                                 type="button"
                                 onClick={() => {
                                     setError('')
@@ -433,15 +431,15 @@ const TaskDetailDialog = ({
                                 }}
                             >
                                 다시 불러오기
-                            </Button>
+                            </PlannerButton>
                         )}
-                        <Button type="button" onClick={close}>
+                        <PlannerButton type="button" onClick={close}>
                             닫기
-                        </Button>
+                        </PlannerButton>
                     </div>
                 </div>
             )}
-        </Dialog>
+        </PlannerDialog>
     )
 }
 

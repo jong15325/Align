@@ -1,15 +1,16 @@
 import { useId } from 'react'
 import useSWR from 'swr'
-import Button from '@/components/ui/Button'
+import PlannerButton from '@/components/shared/planner/PlannerButton'
 import Select from '@/components/ui/Select'
 import { getTags, tagsKey } from '@/services/TagService'
 
 type Props = {
     value: string | null
     onChange: (tagId: string | null) => void
+    className?: string
 }
 
-const TagFilter = ({ value, onChange }: Props) => {
+const TagFilter = ({ value, onChange, className }: Props) => {
     const inputId = useId()
     const { data, error, isLoading, mutate } = useSWR(tagsKey, getTags)
     const all = { value: null, label: '모든 태그' }
@@ -19,7 +20,7 @@ const TagFilter = ({ value, onChange }: Props) => {
     ]
 
     return (
-        <div className="min-w-0 w-full sm:w-56">
+        <div className={className ?? 'min-w-0 w-full sm:w-56'}>
             <label htmlFor={inputId} className="sr-only">
                 태그 필터
             </label>
@@ -28,11 +29,15 @@ const TagFilter = ({ value, onChange }: Props) => {
                 isLoading={isLoading}
                 isSearchable={false}
                 options={options}
-                formatOptionLabel={(option) => (
-                    <span className="min-w-0 [overflow-wrap:anywhere]">
-                        {option.label}
-                    </span>
-                )}
+                formatOptionLabel={(option, { context }) =>
+                    context === 'menu' ? (
+                        <span className="min-w-0 [overflow-wrap:anywhere]">
+                            {option.label}
+                        </span>
+                    ) : (
+                        option.label
+                    )
+                }
                 value={
                     options.find((option) => option.value === value) ?? {
                         value,
@@ -47,13 +52,13 @@ const TagFilter = ({ value, onChange }: Props) => {
                     <p role="alert" className="text-sm text-error">
                         태그를 불러오지 못했습니다.
                     </p>
-                    <Button
+                    <PlannerButton
                         type="button"
                         size="xs"
                         onClick={() => void mutate()}
                     >
                         다시 불러오기
-                    </Button>
+                    </PlannerButton>
                 </div>
             )}
         </div>
