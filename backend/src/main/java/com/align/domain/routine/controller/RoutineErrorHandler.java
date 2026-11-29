@@ -34,7 +34,10 @@ public class RoutineErrorHandler {
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    public ResponseEntity<ErrorResponse> invalidId() {
+    public ResponseEntity<ErrorResponse> invalidParameter(MethodArgumentTypeMismatchException exception) {
+        if ("version".equals(exception.getName())) {
+            return badRequest("루틴 버전은 0 이상의 정수여야 합니다.");
+        }
         return badRequest("루틴 또는 회차 ID는 정수여야 합니다.");
     }
 

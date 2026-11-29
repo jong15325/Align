@@ -57,8 +57,24 @@ const RoutineRuleFields = ({
         field: 'startTime' | 'endTime',
         day: 'startDay' | 'endDay',
     ) => (
-        <div className="min-w-0 space-y-2">
-            <fieldset className="min-w-0">
+        <FormItem
+            className="!mb-0 min-w-0"
+            label={label}
+            htmlFor={inputProps(field).id}
+        >
+            <Input
+                required
+                {...inputProps(field)}
+                type="time"
+                className="min-w-0 max-w-full"
+                invalid={error?.field === field}
+                value={value[field]}
+                onChange={(event) =>
+                    update({ [field]: event.currentTarget.value })
+                }
+            />
+            {renderError(field)}
+            <fieldset className="mt-1 min-w-0">
                 <legend className="sr-only">{label} 날짜</legend>
                 <Radio.Group
                     name={prefix + '-' + day}
@@ -76,25 +92,7 @@ const RoutineRuleFields = ({
                     </Radio>
                 </Radio.Group>
             </fieldset>
-            <FormItem
-                className="!mb-0 min-w-0"
-                label={label}
-                htmlFor={inputProps(field).id}
-            >
-                <Input
-                    required
-                    {...inputProps(field)}
-                    type="time"
-                    className="min-w-0 max-w-full"
-                    invalid={error?.field === field}
-                    value={value[field]}
-                    onChange={(event) =>
-                        update({ [field]: event.currentTarget.value })
-                    }
-                />
-                {renderError(field)}
-            </FormItem>
-        </div>
+        </FormItem>
     )
 
     return (
@@ -187,7 +185,7 @@ const RoutineRuleFields = ({
                 </Radio.Group>
             </fieldset>
             {value.timed && (
-                <>
+                <div className="min-w-0 space-y-3 rounded-xl border border-gray-200 p-3 dark:border-gray-700">
                     {renderTime('시작 시각', 'startTime', 'startDay')}
                     <div>
                         <Checkbox
@@ -222,7 +220,7 @@ const RoutineRuleFields = ({
                             </Radio>
                         </Radio.Group>
                     </fieldset>
-                </>
+                </div>
             )}
             <FormItem
                 label="태그"

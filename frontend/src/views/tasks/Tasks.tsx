@@ -2,13 +2,14 @@ import { useCallback, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import useSWR, { useSWRConfig } from 'swr'
+import PlannerBadge from '@/components/shared/planner/PlannerBadge'
+import PlannerButton from '@/components/shared/planner/PlannerButton'
 import Alert from '@/components/ui/Alert'
-import Button from '@/components/ui/Button'
 import Card from '@/components/ui/Card'
 import Checkbox from '@/components/ui/Checkbox'
 import Input from '@/components/ui/Input'
+import Segment from '@/components/ui/Segment'
 import Skeleton from '@/components/ui/Skeleton'
-import Tag from '@/components/ui/Tag'
 import {
     createTask,
     getTasks,
@@ -28,6 +29,7 @@ import TagManagerButton from '../tags/TagManagerButton'
 import TaskDetailDialog from './TaskDetailDialog'
 
 const pageHeading = 'tasks-heading'
+const listHeading = 'tasks-list-heading'
 const undatedHeading = 'tasks-undated'
 const datedHeading = 'tasks-dated'
 const quickErrorId = 'task-quick-error'
@@ -79,14 +81,18 @@ const TaskRows = ({
                 <li
                     key={task.id}
                     aria-busy={busy}
-                    className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 py-2 sm:flex-nowrap"
+                    className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 py-1.5 sm:items-center sm:gap-x-4"
                 >
-                    <div className="min-w-0 grow basis-36">
+                    <div className="min-w-0">
                         <Checkbox
                             checked={completed}
                             readOnly={busy}
-                            checkboxClass={'text-primary ' + focusRing}
-                            className="min-h-11 max-w-full gap-2"
+                            checkboxClass={
+                                (completed
+                                    ? 'text-emerald-700 dark:text-emerald-500 '
+                                    : 'text-primary ') + focusRing
+                            }
+                            className="min-h-10 max-w-full gap-2"
                             onChange={(_, event) => {
                                 onCompletion(
                                     task,
@@ -95,29 +101,37 @@ const TaskRows = ({
                                 )
                             }}
                         >
-                            <span className="font-semibold [overflow-wrap:anywhere]">
+                            <span className="font-semibold text-gray-900 [overflow-wrap:anywhere] dark:text-gray-100">
                                 {task.title}
                             </span>
                         </Checkbox>
                         {(placement || task.tags.length > 0) && (
-                            <div className="ml-7 flex min-w-0 flex-wrap gap-1">
+                            <div className="mb-1 ml-7 flex min-w-0 flex-wrap gap-1">
                                 {placement && (
-                                    <Tag className="max-w-full !whitespace-normal">
+                                    <PlannerBadge
+                                        tone={
+                                            task.links.length || task.startsAt
+                                                ? 'info'
+                                                : 'neutral'
+                                        }
+                                        className="max-w-full whitespace-normal"
+                                    >
                                         <span className="min-w-0 [overflow-wrap:anywhere]">
                                             {placement}
                                         </span>
-                                    </Tag>
+                                    </PlannerBadge>
                                 )}
                                 <TagList tags={task.tags} />
                             </div>
                         )}
                     </div>
-                    <div className="ml-auto flex shrink-0 gap-1">
+                    <div className="flex shrink-0 gap-1 sm:gap-2">
                         {completed && (
-                            <Button
+                            <PlannerButton
                                 type="button"
                                 size="sm"
-                                className={focusRing}
+                                tone="warning"
+                                className="whitespace-nowrap !px-2.5 sm:!px-3"
                                 aria-label={task.title + ' 되돌리기'}
                                 aria-disabled={busy}
                                 loading={busy}
@@ -130,20 +144,20 @@ const TaskRows = ({
                                 }
                             >
                                 되돌리기
-                            </Button>
+                            </PlannerButton>
                         )}
-                        <Button
+                        <PlannerButton
                             id={detailId(task.id)}
                             type="button"
                             size="sm"
-                            className={focusRing}
+                            className="min-w-11 whitespace-nowrap !px-2.5 sm:!px-3"
                             aria-label={task.title + ' 상세'}
                             aria-haspopup="dialog"
                             disabled={busy}
                             onClick={() => onDetail(task)}
                         >
                             상세
-                        </Button>
+                        </PlannerButton>
                     </div>
                 </li>
             )
@@ -154,27 +168,30 @@ const TaskRows = ({
 const TaskSection = ({
     id,
     title,
+    count,
     children,
 }: {
     id: string
     title: string
+    count: number
     children: ReactNode
 }) => (
     <section aria-labelledby={id}>
         <Card
             header={{
-                className: '!px-4 sm:!px-6',
+                className: '!px-3 !py-2.5 sm:!px-4',
                 content: (
-                    <h2
+                    <h3
                         id={id}
                         tabIndex={-1}
                         className="text-base font-semibold"
                     >
                         {title}
-                    </h2>
+                    </h3>
                 ),
+                extra: <PlannerBadge>{count}건</PlannerBadge>,
             }}
-            bodyClass="!px-4 sm:!px-6"
+            bodyClass="!px-3 !py-1 sm:!px-4"
         >
             {children}
         </Card>
@@ -196,7 +213,6 @@ const Tasks = () => {
     const [adding, setAdding] = useState(false)
     const [quickError, setQuickError] = useState('')
     const [completionError, setCompletionError] = useState('')
-    const [notice, setNotice] = useState('')
     const [detail, setDetail] = useState<string>()
     const pending = useRef(new Set<string>())
     const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(new Set())
@@ -262,7 +278,6 @@ const Tasks = () => {
         addingRef.current = true
         setAdding(true)
         setQuickError('')
-        setNotice('')
         try {
             const saved = await createTask({ title: newTitle })
             await applySavedTask(saved)
@@ -277,13 +292,6 @@ const Tasks = () => {
                 )
             }
             setTitle('')
-            setNotice(
-                saved.title +
-                    ' 추가' +
-                    (tagId
-                        ? ' · 모든 태그에서 새 할 일을 확인할 수 있습니다.'
-                        : ''),
-            )
         } catch (failure) {
             setQuickError(
                 scheduleErrorMessage(failure, '할 일을 추가하지 못했습니다.'),
@@ -301,7 +309,10 @@ const Tasks = () => {
                 !trigger.isConnected &&
                 document.activeElement === document.body
             ) {
-                document.getElementById(fallbackId)?.focus()
+                const destination =
+                    document.getElementById(fallbackId) ??
+                    document.getElementById(listHeading)
+                destination?.focus()
             }
         })
     }
@@ -315,13 +326,11 @@ const Tasks = () => {
         pending.current.add(task.id)
         setPendingIds(new Set(pending.current))
         setCompletionError('')
-        setNotice('')
         const hadFocus = document.activeElement === trigger
 
         try {
             const saved = await updateTaskCompletion(task, done)
             await applySavedTask(saved)
-            setNotice(saved.title + (done ? ' 완료' : ' 완료 되돌리기'))
         } catch (failure) {
             const status = scheduleErrorStatus(failure)
             if (status === 409 || status === 404) {
@@ -374,12 +383,13 @@ const Tasks = () => {
         },
     }
 
-    const toggleCompleted = () => {
+    const changeCompletionFilter = (nextCompleted: boolean) => {
+        if (nextCompleted === completed) return
         setCompletionError('')
         setParams((current) => {
             const next = new URLSearchParams(current)
-            if (completed) next.delete('completed')
-            else next.set('completed', 'true')
+            if (nextCompleted) next.set('completed', 'true')
+            else next.delete('completed')
             return next
         })
     }
@@ -396,10 +406,7 @@ const Tasks = () => {
     }
 
     return (
-        <div
-            lang="ko"
-            className="flex w-full max-w-3xl min-w-0 flex-col gap-4 pb-6"
-        >
+        <div lang="ko" className="flex w-full min-w-0 flex-col gap-4 pb-6">
             <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                 <h1
                     id={pageHeading}
@@ -410,7 +417,7 @@ const Tasks = () => {
                 </h1>
                 <TagManagerButton />
             </div>
-            <Card bodyClass="!px-4 sm:!px-6 flex flex-col gap-3">
+            <Card bodyClass="!p-3 sm:!p-4">
                 <form
                     noValidate
                     aria-busy={adding}
@@ -421,13 +428,13 @@ const Tasks = () => {
                             ref={quickInput}
                             required
                             value={title}
-                            className="min-w-0"
+                            className="min-w-0 flex-1"
                             aria-label="새 할 일 제목"
                             aria-invalid={Boolean(quickError) || undefined}
                             aria-describedby={
                                 quickError ? quickErrorId : undefined
                             }
-                            placeholder="할 일 제목"
+                            placeholder="새 할 일 제목"
                             invalid={Boolean(quickError)}
                             readOnly={adding}
                             maxLength={200}
@@ -451,15 +458,16 @@ const Tasks = () => {
                                 setQuickError('')
                             }}
                         />
-                        <Button
+                        <PlannerButton
                             type="submit"
                             variant="solid"
-                            className={'shrink-0 ' + focusRing}
+                            tone="accent"
+                            className="shrink-0"
                             loading={adding}
                             aria-disabled={adding}
                         >
                             추가
-                        </Button>
+                        </PlannerButton>
                     </div>
                     {quickError && (
                         <p
@@ -471,31 +479,69 @@ const Tasks = () => {
                         </p>
                     )}
                 </form>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                    <TagFilter value={tagId} onChange={changeTag} />
-                    <Button
-                        type="button"
-                        active={completed}
-                        aria-pressed={completed}
-                        disabled={adding}
-                        className={'ml-auto ' + focusRing}
-                        onClick={toggleCompleted}
-                    >
-                        완료 보기
-                    </Button>
-                </div>
             </Card>
 
-            <span
-                className={
-                    notice
-                        ? 'text-sm font-semibold [overflow-wrap:anywhere]'
-                        : 'sr-only'
-                }
-                role="status"
-            >
-                {notice}
-            </span>
+            <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+                <h2
+                    id={listHeading}
+                    tabIndex={-1}
+                    className="text-lg font-semibold sm:self-center"
+                >
+                    할 일 목록
+                </h2>
+                <div
+                    role="group"
+                    aria-label="할 일 필터"
+                    className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-2 sm:w-auto sm:grid-cols-[auto_13rem]"
+                >
+                    <Segment
+                        size="sm"
+                        value={completed ? 'complete' : 'incomplete'}
+                        onChange={(value) =>
+                            changeCompletionFilter(value === 'complete')
+                        }
+                    >
+                        <Segment.Item
+                            type="button"
+                            value="incomplete"
+                            aria-pressed={!completed}
+                            aria-disabled={adding}
+                            disabled={adding}
+                            className={
+                                'whitespace-nowrap !px-2.5 sm:!px-3 ' +
+                                focusRing +
+                                (!completed
+                                    ? ' !text-teal-800 dark:!text-teal-200'
+                                    : '')
+                            }
+                        >
+                            미완료
+                        </Segment.Item>
+                        <Segment.Item
+                            type="button"
+                            value="complete"
+                            aria-pressed={completed}
+                            aria-disabled={adding}
+                            disabled={adding}
+                            className={
+                                'whitespace-nowrap !px-2.5 sm:!px-3 ' +
+                                focusRing +
+                                (completed
+                                    ? ' !text-emerald-800 dark:!text-emerald-200'
+                                    : '')
+                            }
+                        >
+                            완료
+                        </Segment.Item>
+                    </Segment>
+                    <TagFilter
+                        className="min-w-0"
+                        value={tagId}
+                        onChange={changeTag}
+                    />
+                </div>
+            </div>
+
             {completionError && (
                 <div role="alert">
                     <Alert type="danger" duration={0}>
@@ -512,14 +558,14 @@ const Tasks = () => {
                                 '할 일 목록을 불러오지 못했습니다.',
                             )}
                         </p>
-                        <Button
+                        <PlannerButton
                             type="button"
                             size="sm"
                             className="mt-2"
                             onClick={() => void refreshList()}
                         >
                             다시 불러오기
-                        </Button>
+                        </PlannerButton>
                     </Alert>
                 </div>
             )}
@@ -533,33 +579,42 @@ const Tasks = () => {
             )}
             {data && (
                 <>
-                    <TaskSection id={undatedHeading} title="날짜 미정">
+                    <TaskSection
+                        id={undatedHeading}
+                        title="날짜 미정"
+                        count={undated.length}
+                    >
                         {undated.length ? (
                             <TaskRows tasks={undated} {...rowActions} />
                         ) : (
-                            <p>
+                            <p className="py-3 text-sm">
                                 {completed
                                     ? '완료한 할 일이 없어요.'
                                     : '날짜 미정 할 일이 없어요.'}
                             </p>
                         )}
                     </TaskSection>
-                    <TaskSection id={datedHeading} title="날짜 지정">
+                    <TaskSection
+                        id={datedHeading}
+                        title="날짜 지정"
+                        count={data.length - undated.length}
+                    >
                         {orderedDates.length ? (
-                            <div className="flex flex-col gap-5">
+                            <div className="divide-y divide-gray-200 dark:divide-gray-700">
                                 {orderedDates.map(([date, tasks]) => (
                                     <section
                                         key={date}
                                         aria-labelledby={'task-date-' + date}
+                                        className="py-2"
                                     >
-                                        <h3
+                                        <h4
                                             id={'task-date-' + date}
-                                            className="text-base font-semibold"
+                                            className="py-1 text-sm font-semibold"
                                         >
                                             <time dateTime={date}>
                                                 {formatPlanDate(date)}
                                             </time>
-                                        </h3>
+                                        </h4>
                                         <TaskRows
                                             tasks={tasks}
                                             {...rowActions}
@@ -568,7 +623,7 @@ const Tasks = () => {
                                 ))}
                             </div>
                         ) : (
-                            <p>
+                            <p className="py-3 text-sm">
                                 {completed
                                     ? '완료한 할 일이 없어요.'
                                     : '날짜를 지정한 할 일이 없어요.'}
@@ -581,10 +636,7 @@ const Tasks = () => {
                 <TaskDetailDialog
                     key={openTaskId}
                     id={openTaskId}
-                    onSaved={async (saved) => {
-                        await applySavedTask(saved)
-                        setNotice(saved.title + ' 저장')
-                    }}
+                    onSaved={applySavedTask}
                     onDeleted={async (deleted) => {
                         await mutate<Task[]>(
                             taskKey(completed, tagId),
@@ -593,7 +645,6 @@ const Tasks = () => {
                             { revalidate: false },
                         )
                         void refreshRelated()
-                        setNotice(deleted.title + ' 삭제')
                     }}
                     onRefresh={refreshRelated}
                     onClose={closeDetail}

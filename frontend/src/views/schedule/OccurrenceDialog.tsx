@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import Alert from '@/components/ui/Alert'
-import Button from '@/components/ui/Button'
-import Dialog from '@/components/ui/Dialog'
+import Button from '@/components/shared/planner/PlannerButton'
+import PlannerDialog from '@/components/shared/planner/PlannerDialog'
 import { Form } from '@/components/ui/Form'
 import Radio from '@/components/ui/Radio'
 import Skeleton from '@/components/ui/Skeleton'
@@ -279,14 +279,11 @@ const OccurrenceDialog = ({
     )
 
     return (
-        <Dialog
+        <PlannerDialog
             isOpen
             aria={{ labelledby: headingId, modal: true }}
-            bodyOpenClassName="overflow-hidden"
             closable={false}
             closeTimeoutMS={0}
-            overlayClassName="overflow-y-auto overscroll-contain"
-            contentClassName="my-4 sm:my-8"
             shouldCloseOnOverlayClick={false}
             shouldReturnFocusAfterClose={false}
             onAfterOpen={() => heading.current?.focus()}
@@ -297,7 +294,7 @@ const OccurrenceDialog = ({
                 ref={heading}
                 id={headingId}
                 tabIndex={-1}
-                className="mb-4 text-xl"
+                className="planner-dialog-title"
             >
                 반복 회차 편집
             </h2>
@@ -319,7 +316,7 @@ const OccurrenceDialog = ({
                             />
                         </div>
                     )}
-                    <div className="mt-4 flex flex-wrap justify-end gap-2">
+                    <div className="planner-dialog-actions">
                         {closeButton}
                         {detailError && conflict?.state !== 'missing' && (
                             <Button
@@ -451,7 +448,7 @@ const OccurrenceDialog = ({
                                 </div>
                             )}
                             <div className="mt-3">{notice}</div>
-                            <div className="mt-4 flex flex-wrap justify-end gap-2">
+                            <div className="planner-dialog-actions">
                                 {closeButton}
                                 {!past &&
                                     routine?.status !== 'ENDED' &&
@@ -459,6 +456,7 @@ const OccurrenceDialog = ({
                                         <Button
                                             type="submit"
                                             variant="solid"
+                                            tone="accent"
                                             loading={saving}
                                             disabled={saveBlocked}
                                         >
@@ -470,7 +468,7 @@ const OccurrenceDialog = ({
                     )}
                 </>
             )}
-        </Dialog>
+        </PlannerDialog>
     )
 }
 

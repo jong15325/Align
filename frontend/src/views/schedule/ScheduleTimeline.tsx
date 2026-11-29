@@ -1,4 +1,4 @@
-import Tag from '@/components/ui/Tag'
+import PlannerBadge from '@/components/shared/planner/PlannerBadge'
 import Timeline from '@/components/ui/Timeline'
 import { dayItemKey } from '@/services/ScheduleService'
 import type { TimedDayItem } from '@/services/ScheduleService'
@@ -8,6 +8,7 @@ import ScheduleActions from './ScheduleActions'
 import type { ScheduleActionHandlers } from './ScheduleActions'
 import TodayTaskActions from './TodayTaskActions'
 import type { TodayTaskCompletion } from './TodayTaskActions'
+import { scheduleStatusBadge } from './scheduleStatusTone'
 import {
     formatPlanDate,
     formatPlanMinute,
@@ -15,15 +16,6 @@ import {
     scheduleStatusLabels,
     scheduleTimeSpan,
 } from './scheduleTime'
-
-const statusStyles = {
-    IN_PROGRESS:
-        'border-primary-subtle bg-primary-subtle text-gray-900 dark:text-gray-50',
-    COMPLETED:
-        'border-emerald-100 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-900/30 dark:text-emerald-300',
-    SCHEDULED: '',
-    SKIPPED: '',
-}
 
 const ScheduleTimeline = ({
     schedule,
@@ -43,7 +35,7 @@ const ScheduleTimeline = ({
     let hasLastEnd = false
 
     return (
-        <Timeline className="[&_.timeline-item-content]:min-w-0">
+        <Timeline className="[&_.timeline-item-content]:min-w-0 [&_.timeline-item-wrapper]:min-w-0">
             {rows.flatMap(({ entry, start, end }) => {
                 const key = dayItemKey(entry)
                 const overlaps = rows.filter(
@@ -69,7 +61,10 @@ const ScheduleTimeline = ({
                         media={
                             entry.kind !== 'TASK' &&
                             entry.status === 'IN_PROGRESS' ? (
-                                <span className="block size-4 rounded-full bg-primary" />
+                                <span
+                                    aria-hidden="true"
+                                    className="block size-4 rounded-full bg-emerald-600 dark:bg-emerald-400"
+                                />
                             ) : undefined
                         }
                     >
@@ -81,19 +76,21 @@ const ScheduleTimeline = ({
                                 {entry.title}
                             </p>
                             {entry.kind === 'TASK' ? (
-                                <Tag
-                                    className={
+                                <PlannerBadge
+                                    tone={
                                         entry.completedAt
-                                            ? statusStyles.COMPLETED
-                                            : ''
+                                            ? 'success'
+                                            : 'neutral'
                                     }
                                 >
                                     {entry.completedAt ? '완료' : '미완료'}
-                                </Tag>
+                                </PlannerBadge>
                             ) : (
-                                <Tag className={statusStyles[entry.status]}>
+                                <PlannerBadge
+                                    {...scheduleStatusBadge[entry.status]}
+                                >
                                     {scheduleStatusLabels[entry.status]}
-                                </Tag>
+                                </PlannerBadge>
                             )}
                         </div>
                         <TagList tags={entry.tags} />
@@ -106,9 +103,7 @@ const ScheduleTimeline = ({
                             )}
                         {overlaps.length > 0 && (
                             <div className="mt-1 flex flex-wrap items-center gap-2">
-                                <Tag className="border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-900/30 dark:text-amber-200">
-                                    겹침
-                                </Tag>
+                                <PlannerBadge tone="warning">겹침</PlannerBadge>
                                 <span className="min-w-0 [overflow-wrap:anywhere]">
                                     {overlaps
                                         .map(({ entry: other }) => other.title)

@@ -8,7 +8,7 @@
 | --- | --- |
 | 화면 | 오늘·주간·할 일·반복 루틴을 실제 저장 API와 연결했다. 오늘은 계획 날짜로 조회하고, 주간은 월요일 날짜로 조회한다. 할 일과 반복 루틴은 태그 한 개로 필터링한다. [프런트 라우트](../../frontend/src/configs/routes.config/routes.config.ts) |
 | 조회와 변경 | 일정과 반복 회차는 같은 계획 날짜 모델을 사용한다. 할 일은 독립 배치 또는 일정과의 연결을 원본 한 건으로 관리하며, 공통 태그를 지정할 수 있다. 변경 요청에는 버전을 보내고 성공 후 관련 SWR 조회를 갱신한다. [달력 조회](../../backend/src/main/java/com/align/domain/calendar/service/CalendarQueryService.java), [할 일 저장](../../backend/src/main/java/com/align/domain/task/service/TaskService.java) |
-| 저장 | Flyway V2에서 V1의 단건 일정에 계획 날짜를 채우고 반복 루틴, 회차, 할 일, 연결과 태그를 저장할 스키마를 구성한다. [V2 이행](../../backend/src/main/resources/db/migration/V2__extend_align_schedule_schema.sql) |
+| 저장 | Flyway V2에서 V1의 단건 일정에 계획 날짜를 채우고 반복 루틴, 회차, 할 일, 연결과 태그를 저장할 스키마를 구성한다. V3는 루틴 관리 목록에서 삭제한 시각을 기록하는 `routine.deleted_at`을 추가한다. [V2 이행](../../backend/src/main/resources/db/migration/V2__extend_align_schedule_schema.sql), [V3 이행](../../backend/src/main/resources/db/migration/V3__add_routine_deletion_marker.sql) |
 | 검수 | 화면 설계는 승인한 목업을 따른다. 실제 DB·API·Chrome에서 수행한 검수와 남은 확인은 [6단계 통합 검수](#6단계-통합-검수)에 기록한다. |
 
 ## 화면 주소와 공통 UI
@@ -29,7 +29,7 @@
 | 상단과 탐색 | `PageContainer` 안에 화면 제목과 주·날짜 이동을 두고 `Button`과 날짜용 `Input`으로 조작한다. 날짜 카드 전체는 링크로 제공하며 아이콘만 있는 버튼에도 접근 가능한 이름을 붙인다. |
 | 목록과 행 | 요약과 목록 묶음은 `Card`, 오늘의 시각 있는 항목은 `Timeline`, 할 일의 완료는 `Checkbox`, 편집·이동·건너뛰기·삭제의 행 메뉴는 `Dropdown`을 사용한다. |
 | 태그 | 행의 태그 표시는 `Tag`, 할 일·루틴의 한 태그 필터와 상세 폼의 태그 선택은 `Select`를 사용한다. 공통 태그 생성·이름 변경·삭제는 같은 폼 구성과 확인 흐름을 사용한다. |
-| 추가와 편집 | `Dialog` 안에 `Form`과 `FormItem`을 두고 제목은 `Input`, 일정과 루틴의 날짜·시각은 Ecme `Input`에 브라우저의 날짜·시각 입력을 사용한다. 할 일 계획 날짜는 `DatePicker`로 고르고 배치·연결과 반복 범위는 선택 컨트롤로 구성한다. 자정 이후 시각에는 해당 입력이 어느 날짜인지를 표시한다. |
+| 추가와 편집 | `Dialog` 안에 `Form`과 `FormItem`을 두고 제목은 `Input`, 일정과 루틴의 날짜·시각은 Ecme `Input`에 브라우저의 날짜·시각 입력을 사용한다. 할 일 계획 날짜는 `DatePicker`로 고르고, 직접 시각을 지정할 때는 일정·루틴과 같은 `Input type="time"`을 사용한다. 배치·연결과 반복 범위는 선택 컨트롤로 구성한다. 자정 이후 시각에는 해당 입력이 어느 날짜인지를 표시한다. |
 | 피드백 | 최초 조회에는 `Skeleton`, 사용자 조작의 대기 상태에는 `Button`의 로딩 상태, 화면 단위 오류에는 `Alert`와 다시 시도 동작을 사용한다. 입력 오류는 해당 필드에 표시한다. |
 
 ## 화면별 상세
@@ -54,7 +54,7 @@
 
 ### 반복 루틴
 
-- 표준 Ecme 목록과 폼을 사용한다. PC에서는 제목·요일·시각·상태·행 조작을 한 행에 두고 모바일에서는 같은 정보가 줄을 바꿀 수 있게 한다. 한 태그 필터와 `추가`, 행의 편집·일시정지·재개·종료를 제공한다.
+- 표준 Ecme 목록과 폼을 사용한다. 1024px 이상에서는 제목·요일·시각·상태·행 조작을 목록의 공통 열에 맞추고 좁은 화면에서는 같은 정보가 줄을 바꿀 수 있게 한다. 한 태그 필터와 `추가`, 행의 편집·일시정지·재개·종료를 제공한다. 종료가 적용된 행에서는 확인을 거쳐 삭제할 수 있다. [루틴 목록](../../frontend/src/views/routines/Routines.tsx)
 - 오늘의 회차 편집에서 `이번만`과 `이후에도 적용`을 고른다. `이후에도 적용`을 저장하기 전에 해당 회차의 원래 계획 날짜를 기준일로 표시한다. 원래 계획 날짜가 과거인 회차에서 일괄 수정하려면 루틴 화면에서 오늘 이후에 적용하도록 안내한다. 일시정지·재개·종료와 기존 기록 보존은 [반복 루틴 화면](prototype-design.md#반복-루틴-화면)을 따른다.
 
 ## 조회·저장과 화면 피드백
@@ -62,7 +62,7 @@
 - SWR 조회 키에 화면별 날짜·주·태그와 같은 조회 조건을 반영한다. 저장 응답을 적용하고 변경이 영향을 준 오늘 날짜, 주간 집계, 할 일과 루틴 목록을 갱신한다. 날짜 이동이 성공하면 출발 날짜와 도착 날짜를 함께 갱신한다.
 - 최초 로딩, 빈 목록, 조회 오류를 각각 사용자에게 알린다. 이미 읽은 목록을 갱신 중이면 기존 내용을 보여 준다. 저장하는 동안 제출 버튼이나 해당 행의 변경 동작을 잠그고, 요청이 실패하면 폼 초안과 입력 오류를 유지해 다시 시도할 수 있게 한다.
 - 다른 기기에서 먼저 수정해 `409`가 반환되면 최신 데이터로 다시 조회하고 초안을 보존한다. 사용자에게 최신 값과 변경 충돌을 알려 확인 후 다시 저장할 수 있게 한다. `404`는 항목을 찾을 수 없다고 알리고 관련 목록을 다시 조회한다.
-- 상세 폼을 열면 제목 입력이나 첫 필드에, 닫으면 여는 버튼에 포커스를 옮긴다. 저장으로 행이 사라지면 해당 목록 제목으로 포커스를 돌린다. 필드 오류와 저장 결과는 화면에 표시하고 보조 기술에도 전달한다.
+- 상세 폼을 열면 제목 입력이나 첫 필드에, 닫으면 여는 버튼에 포커스를 옮긴다. 저장으로 행이 사라지면 해당 목록 제목으로 포커스를 돌린다. 성공한 변경은 목록과 항목 상태로 확인한다. 필드 오류는 화면에 표시하고 보조 기술에도 전달한다.
 - PC 키보드와 모바일 터치의 탐색, 긴 제목, 메뉴 전환, 목록과 폼 조작을 확인한다. 폭과 기기별 확인 결과는 통합 검수에 기록한다. [Ecme 화면 구성·검수](../skills/align-ecme-ui/SKILL.md), [6단계 통합 검수](#6단계-통합-검수)
 
 ## API 상세 계약
@@ -78,7 +78,7 @@
 | `GET /api/today?date=YYYY-MM-DD` | `planDate, timeZone, serverNow, timeline, untimed, remaining, now, next`. 시간표와 남은 일의 같은 항목은 동일한 종류와 ID를 갖는다. 요약은 실제 오늘을 열 때 제공하고, 이전 계획일에서 이어지는 일정은 계획 날짜와 함께 반환한다. |
 | `GET /api/weeks?startDate=YYYY-MM-DD` | 입력은 한국 날짜의 월요일이다. 응답은 `startDate, endDate, today, days`를 포함한다. 각 날짜는 `planDate, timelineCount, untimedCount, items, additionalCount`를 반환하고 `items`는 최대 세 건이다. 같은 계획 날짜 기준으로 집계한다. |
 | `GET /api/tasks?completed=false&tagId=…` | 원본 할 일마다 한 행을 반환한다. `completedAt, placementMode, planDate, startsAt, displayPlanDate, links, tags, version`을 제공한다. 연결 목록에는 부모 ID·계획 날짜·시각·제목·상태·버전을 담는다. |
-| `GET /api/routines?tagId=…` | 반복 루틴과 현재 기본 규칙, 요일, 시작·종료, 태그, 정지·종료 상태, 버전을 반환한다. 상세에서 적용 시작일과 관리에 필요한 규칙을 조회한다. |
+| `GET /api/routines?tagId=…` | 반복 루틴과 현재 기본 규칙, 요일, 시작·종료, 태그, 정지·종료 상태, 버전을 반환한다. 관리 목록에서 삭제한 루틴은 제외한다. 상세에서 적용 시작일과 관리에 필요한 규칙을 조회한다. |
 | `GET /api/occurrences?planDate=YYYY-MM-DD` | 할 일을 연결할 수 있는 일반 일정과 실제 반복 회차의 후보를 반환한다. 건너뜀·삭제·발생 제외 회차는 선택 후보에서 제외한다. |
 | `GET /api/tags` | 공통 태그 ID, 이름과 버전을 반환한다. |
 | `GET /api/schedules/{id}`, `GET /api/occurrences/{id}`, `GET /api/tasks/{id}` | 상세 편집용 원본과 버전, 관련 연결을 제공한다. 일정과 할 일의 삭제 확인에서 연결 건수를 사용한다. |
@@ -95,6 +95,7 @@
 | 단건 일정 | `POST /api/schedules`와 `PATCH /api/schedules/{id}`는 계획 날짜·시각·태그를 저장한다. `PATCH /api/schedules/{id}/status`는 상태를 바꾸고 `DELETE /api/schedules/{id}?version=…`는 단건 일정을 삭제한다. 날짜 이동에서도 일정 ID를 사용한다. |
 | 할 일 | `POST /api/tasks`는 제목만으로 등록한다. `PATCH /api/tasks/{id}`로 제목·태그를 바꾼다. 직접 시각을 지정한 할 일과 일정에 연결한 할 일의 완료·되돌리기는 같은 원본의 `PATCH /api/tasks/{id}/completion`으로 처리한다. `PUT /api/tasks/{id}/placement`로 배치를 교체한다. `DELETE /api/tasks/{id}?version=…`는 원본과 연결에 반영한다. |
 | 루틴 | `POST /api/routines`, `PATCH /api/routines/{id}`로 규칙을 저장한다. `POST /api/routines/{id}/pause`, `POST /api/routines/{id}/resume`, `POST /api/routines/{id}/end`에는 날짜와 루틴 버전을 보낸다. 적용 날짜와 이력 보존 범위를 저장 전에 안내한다. |
+| 루틴 삭제 | `DELETE /api/routines/{id}?version=…`는 서울 기준 오늘이 `endsBefore`와 같거나 그 이후인 루틴을 관리 목록에서 숨기고 `204`를 반환한다. 회차와 이력은 보존한다. [루틴 API](../../backend/src/main/java/com/align/domain/routine/controller/RoutineController.java), [루틴 서비스](../../backend/src/main/java/com/align/domain/routine/service/RoutineService.java) |
 | 루틴 회차 | `PATCH /api/occurrences/{id}`로 이번만 수정하고 `PATCH /api/occurrences/{id}/status`로 시작·완료·건너뛰기·되돌리기를 처리한다. `POST /api/occurrences/{id}/apply-forward`는 회차·루틴 버전과 새 규칙을 받는다. 기준일은 서버가 회차의 `originalPlanDate`에서 읽는다. |
 | 공통 태그 | `POST /api/tags`, `PATCH /api/tags/{id}`, `DELETE /api/tags/{id}?version=…`. 이름 변경은 같은 태그 ID의 표시 이름을 갱신한다. 삭제는 해당 태그 지정에 반영한다. |
 
@@ -116,7 +117,7 @@ MySQL 8과 Flyway를 사용한다. [V1 스키마](../../backend/src/main/resourc
 | 테이블 | 컬럼과 주요 키·제약 |
 | --- | --- |
 | `schedule_event` | 기존 `id BIGINT PK`, `title VARCHAR(200)`, `starts_at/ends_at DATETIME(6)`, `status VARCHAR(16)`, `auto_start BOOLEAN`, `completed_at DATETIME(6)`, `version BIGINT` 유지. `plan_date DATE NOT NULL`, `routine_id BIGINT NULL FK`, `original_plan_date DATE NULL`, `routine_rule_id BIGINT NULL FK`, `is_exception`, `tags_overridden`, `is_suppressed`, `auto_start_held`는 BOOLEAN 기본 FALSE, `started_at_utc`와 `deleted_at`은 NULL 가능 `DATETIME(6)` 추가. 유일 키 `(routine_id, original_plan_date)`. 조회 인덱스 `(plan_date, starts_at, id)`, 진행 중 `(status, started_at_utc, starts_at, id)`, 기존 시작 후보 인덱스 유지. |
-| `routine` | `id BIGINT PK`, `starts_on DATE NOT NULL`, `ends_before DATE NULL`, `version BIGINT`. 종료 날짜부터 기본 발생을 중단한다. 과거 회차가 참조하는 루틴 행을 보존한다. |
+| `routine` | `id BIGINT PK`, `starts_on DATE NOT NULL`, `ends_before DATE NULL`, `deleted_at DATETIME(6) NULL`, `version BIGINT`. 종료 날짜부터 기본 발생을 중단한다. V3의 `deleted_at`은 관리 목록에서 삭제한 UTC 시각을 담으며 과거 회차가 참조하는 루틴 행을 보존한다. |
 | `routine_rule` | `id BIGINT PK`, `routine_id BIGINT FK`, `effective_from DATE NOT NULL`, `superseded_at DATETIME(6) NULL`, `title VARCHAR(200)`, `weekdays_mask TINYINT UNSIGNED` 1~127, `start_time/end_time TIME(0) NULL`, `start_day_offset/end_day_offset TINYINT` 0~1, `auto_start BOOLEAN`. `(routine_id, effective_from, id)` 인덱스. 루틴을 잠근 상태에서 동일 기준일의 유효 규칙을 한 건으로 유지한다. 이전 행은 기존 회차 참조를 위해 보존한다. |
 | `routine_pause` | `id BIGINT PK`, `routine_id BIGINT FK`, `paused_from DATE NOT NULL`, `resumed_on DATE NULL`. 기간은 `[paused_from, resumed_on)`. `(routine_id, paused_from, resumed_on)` 인덱스. 기간 중첩과 복수의 열린 정지는 서비스에서 막는다. |
 | `task` | `id BIGINT PK`, `title VARCHAR(200)`, `placement_mode VARCHAR(12)`, `plan_date DATE NULL`, `starts_at DATETIME(6) NULL`, `completed_at DATETIME(6) NULL`, `deleted_at DATETIME(6) NULL`, `version BIGINT`. 날짜 없음·날짜만·직접 시각·연결 모드별 NULL 조합을 검증한다. `(plan_date, starts_at, id)`, `(completed_at, id)` 인덱스를 둔다. |

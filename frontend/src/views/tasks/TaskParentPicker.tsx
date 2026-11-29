@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import useSWR from 'swr'
-import Button from '@/components/ui/Button'
+import PlannerButton from '@/components/shared/planner/PlannerButton'
 import { FormItem } from '@/components/ui/Form'
 import Select from '@/components/ui/Select'
 import { getTaskParents, taskParentsKey } from '@/services/TaskService'
@@ -89,7 +89,7 @@ const TaskParentPicker = ({
                                         </p>
                                     )}
                                     {changed && (
-                                        <p className="text-error">
+                                        <p className="text-amber-800 dark:text-amber-300">
                                             최신 일정 ·{' '}
                                             {describeTaskParent(current)}
                                         </p>
@@ -97,9 +97,10 @@ const TaskParentPicker = ({
                                 </div>
                                 <div className="flex flex-wrap gap-2">
                                     {changed && (
-                                        <Button
+                                        <PlannerButton
                                             type="button"
                                             size="sm"
+                                            tone="warning"
                                             disabled={disabled}
                                             aria-label={
                                                 label + ' 최신 일정 적용'
@@ -109,9 +110,9 @@ const TaskParentPicker = ({
                                             }
                                         >
                                             최신 일정 적용
-                                        </Button>
+                                        </PlannerButton>
                                     )}
-                                    <Button
+                                    <PlannerButton
                                         type="button"
                                         size="sm"
                                         disabled={disabled}
@@ -136,7 +137,7 @@ const TaskParentPicker = ({
                                         }}
                                     >
                                         연결 해제
-                                    </Button>
+                                    </PlannerButton>
                                 </div>
                             </li>
                         )
@@ -179,14 +180,14 @@ const TaskParentPicker = ({
                     <p className="text-error" role="alert">
                         연결할 일정을 불러오지 못했습니다.
                     </p>
-                    <Button
+                    <PlannerButton
                         type="button"
                         size="sm"
                         disabled={disabled}
                         onClick={() => void mutate()}
                     >
                         다시 불러오기
-                    </Button>
+                    </PlannerButton>
                 </div>
             )}
         </fieldset>

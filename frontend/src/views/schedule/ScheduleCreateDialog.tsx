@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import Alert from '@/components/ui/Alert'
-import Button from '@/components/ui/Button'
-import Dialog from '@/components/ui/Dialog'
+import Button from '@/components/shared/planner/PlannerButton'
+import PlannerDialog from '@/components/shared/planner/PlannerDialog'
+import PlannerBadge from '@/components/shared/planner/PlannerBadge'
 import Skeleton from '@/components/ui/Skeleton'
 import { getSchedule } from '@/services/ScheduleService'
 import type { NewSchedule, Schedule } from '@/services/ScheduleService'
@@ -192,14 +193,11 @@ const ScheduleDialog = ({
     )
 
     return (
-        <Dialog
+        <PlannerDialog
             isOpen
             aria={{ labelledby: headingId, modal: true }}
-            bodyOpenClassName="overflow-hidden"
             closable={false}
             closeTimeoutMS={0}
-            overlayClassName="overflow-y-auto overscroll-contain"
-            contentClassName="my-4 sm:my-8"
             shouldCloseOnOverlayClick={false}
             shouldReturnFocusAfterClose={false}
             onAfterOpen={() => {
@@ -220,7 +218,7 @@ const ScheduleDialog = ({
                 ref={heading}
                 id={headingId}
                 tabIndex={-1}
-                className="mb-4 text-xl"
+                className="planner-dialog-title"
             >
                 {headings[target.action]}
             </h2>
@@ -239,7 +237,7 @@ const ScheduleDialog = ({
                             />
                         </div>
                     )}
-                    <div className="mt-4 flex flex-wrap justify-end gap-2">
+                    <div className="planner-dialog-actions">
                         <Button
                             id={closeId}
                             type="button"
@@ -265,19 +263,23 @@ const ScheduleDialog = ({
                     <p className="[overflow-wrap:anywhere]">
                         <strong>{latest.title}</strong> 일정을 삭제할까요?
                     </p>
-                    <p>
+                    <p className="mt-1 text-sm">
                         {formatPlanDate(latest.planDate)} ·{' '}
                         {formatScheduleRange(latest)}
                     </p>
                     {latest.linkedTasks.length > 0 && (
-                        <p className="mt-2">
-                            연결된 할 일 {latest.linkedTasks.length}건의 연결이
-                            해제됩니다. 마지막 연결이면 이 계획 날짜의 시간
-                            미정으로 이동하며 완료 상태는 유지됩니다.
-                        </p>
+                        <div className="mt-3 flex flex-wrap items-start gap-2 text-sm">
+                            <PlannerBadge tone="warning">
+                                연결된 할 일 {latest.linkedTasks.length}건
+                            </PlannerBadge>
+                            <p className="basis-full">
+                                마지막 연결이 해제되는 할 일은 이 계획 날짜의
+                                시간 미정으로 이동하고 완료 상태는 유지됩니다.
+                            </p>
+                        </div>
                     )}
                     {notices}
-                    <div className="mt-4 flex flex-wrap justify-end gap-2">
+                    <div className="planner-dialog-actions">
                         <Button
                             id={closeId}
                             type="button"
@@ -289,6 +291,7 @@ const ScheduleDialog = ({
                         <Button
                             type="button"
                             variant="solid"
+                            tone="danger"
                             loading={saving}
                             disabled={saveBlocked}
                             aria-disabled={saving || saveBlocked}
@@ -315,7 +318,7 @@ const ScheduleDialog = ({
                     onClose={closeIfIdle}
                 />
             )}
-        </Dialog>
+        </PlannerDialog>
     )
 }
 

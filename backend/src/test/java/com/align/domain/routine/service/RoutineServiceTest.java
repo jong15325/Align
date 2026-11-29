@@ -27,7 +27,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.domain.Sort;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.align.domain.routine.dto.RoutineResponse;
@@ -39,6 +38,7 @@ import com.align.domain.routine.repository.RoutinePauseRepository;
 import com.align.domain.routine.repository.RoutineRepository;
 import com.align.domain.routine.repository.RoutineRuleRepository;
 import com.align.domain.routine.service.RoutineService.RuleInput;
+import com.align.domain.routine.service.RoutineService.RoutineNotFoundException;
 import com.align.domain.routine.service.RoutineService.RoutineValidationException;
 import com.align.domain.routine.service.RoutineService.RoutineVersionConflictException;
 import com.align.domain.schedule.entity.ScheduleEvent;
@@ -156,13 +156,57 @@ class RoutineServiceTest {
         RoutineRule upcoming = rule(12L, TUESDAY, TUE.mask());
         TagResponse reading = new TagResponse("7", "독서", 0);
         TagResponse exercise = new TagResponse("8", "운동", 0);
-        when(routines.findAll(Sort.by("id"))).thenReturn(List.of(routine));
+        when(routines.findByDeletedAtUtcIsNullOrderByIdAsc()).thenReturn(List.of(routine));
         when(rules.findCurrentRules()).thenReturn(List.of(upcoming, current));
         when(tags.findRoutineRuleTags(List.of(12L, 11L))).thenReturn(Map.of(11L, List.of(reading), 12L, List.of(exercise)));
 
         assertThat(service.findAll(7L)).singleElement().satisfies(result ->
             assertThat(result.rule().tags()).containsExactly(reading));
         assertThat(service.findAll(8L)).isEmpty();
+    }
+
+    @Test
+    void deletionRequiresAnEffectiveEndAndTheCurrentVersionAtSeoulMidnight() {
+        Routine routine = routine(MONDAY.minusWeeks(1));
+        ReflectionTestUtils.setField(routine, "version", 4L);
+        when(routines.findForUpdate(1L)).thenReturn(Optional.of(routine));
+
+        assertThatThrownBy(() -> service.delete(1L, 4)).isInstanceOf(RoutineValidationException.class);
+        routine.endBefore(TUESDAY);
+        assertThatThrownBy(() -> service.delete(1L, 4)).isInstanceOf(RoutineValidationException.class);
+        routine.endBefore(MONDAY);
+        assertThatThrownBy(() -> service.delete(1L, 3))
+            .isInstanceOfSatisfying(RoutineVersionConflictException.class,
+                conflict -> assertThat(conflict.getCurrentVersion()).isEqualTo(4L));
+        assertThat(routine.isDeleted()).isFalse();
+
+        service.delete(1L, 4);
+
+        assertThat(routine.isDeleted()).isTrue();
+        assertThat(routine.getEndsBefore()).isEqualTo(MONDAY);
+        assertThatThrownBy(() -> service.delete(1L, 4)).isInstanceOf(RoutineNotFoundException.class);
+        verifyNoInteractions(rules, pauses, events, entityManager, tags, taskLinks);
+    }
+
+    @Test
+    void deletedRoutineKeepsItsHistoricalRuleAndOccurrenceDates() {
+        LocalDate historicalMonday = MONDAY.minusWeeks(1);
+        Routine routine = routine(historicalMonday);
+        routine.endBefore(MONDAY);
+        routine.delete(MONDAY.minusDays(1).atTime(15, 0));
+        RoutineRule initial = rule(11L, historicalMonday, MON.mask());
+        TagResponse reading = new TagResponse("7", "독서", 0);
+        when(routines.findById(1L)).thenReturn(Optional.of(routine));
+        when(rules.findByRoutineIdAndSupersededAtUtcIsNullOrderByEffectiveFromDescIdDesc(1L)).thenReturn(List.of(initial));
+        when(tags.findRoutineRuleTags(List.of(11L))).thenReturn(Map.of(11L, List.of(reading)));
+
+        RoutineResponse history = service.findById(1L, historicalMonday);
+
+        assertThat(history.status()).isEqualTo(RoutineResponse.Status.ENDED);
+        assertThat(history.rule().tags()).containsExactly(reading);
+        RoutineCalendar calendar = new RoutineCalendar(routine, List.of(initial), List.of());
+        assertThat(calendar.occurrenceRule(historicalMonday)).isSameAs(initial);
+        assertThat(calendar.occurrenceRule(MONDAY)).isNull();
     }
 
     @Test

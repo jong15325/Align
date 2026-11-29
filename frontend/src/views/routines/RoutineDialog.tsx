@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode, Ref } from 'react'
+import PlannerButton from '@/components/shared/planner/PlannerButton'
+import PlannerDialog from '@/components/shared/planner/PlannerDialog'
 import Alert from '@/components/ui/Alert'
-import Button from '@/components/ui/Button'
-import Dialog from '@/components/ui/Dialog'
 import { Form, FormItem } from '@/components/ui/Form'
 import Input from '@/components/ui/Input'
 import Skeleton from '@/components/ui/Skeleton'
 import {
     createRoutine,
+    deleteRoutine,
     getRoutine,
     updateRoutine,
     updateRoutineLifecycle,
@@ -28,6 +29,7 @@ import {
 } from '../schedule/scheduleTime'
 import RoutineRuleFields from './RoutineRuleFields'
 import {
+    canDeleteRoutine,
     formatRoutineRange,
     formatRoutineWeekdays,
     toRoutineRuleDraft,
@@ -38,9 +40,10 @@ import TagList from '@/views/tags/TagList'
 
 export type RoutineDialogTarget =
     | { action: 'create' }
-    | { action: 'edit' | RoutineLifecycleAction; id: string }
+    | { action: 'edit' | 'delete' | RoutineLifecycleAction; id: string }
 
 type RoutineAction = RoutineDialogTarget['action']
+type RoutineFormAction = Exclude<RoutineAction, 'delete'>
 type Feedback =
     | { kind: 'error' | 'missing' | 'conflict'; message: string }
     | { kind: 'reload'; message: string; date?: string }
@@ -52,7 +55,8 @@ type DateRuleFeedback = { date: string } & (
 type Props = {
     target: RoutineDialogTarget
     today: string
-    onSaved: (routine: Routine, message: string) => void
+    onSaved: (routine: Routine) => void
+    onDeleted: (id: string) => Promise<void>
     onRefresh: () => void
     onClose: () => void
     onAfterClose: () => void
@@ -64,9 +68,10 @@ const headings: Record<RoutineAction, string> = {
     pause: '루틴 일시정지',
     resume: '루틴 재개',
     end: '루틴 종료',
+    delete: '루틴 삭제',
 }
 
-const dateLabels: Record<RoutineAction, string> = {
+const dateLabels: Record<RoutineFormAction, string> = {
     create: '시작 날짜',
     edit: '적용 시작일',
     pause: '일시정지 시작일',
@@ -74,22 +79,14 @@ const dateLabels: Record<RoutineAction, string> = {
     end: '종료일',
 }
 
-const scope: Record<Exclude<RoutineAction, 'create'>, string> = {
+const scope: Record<Exclude<RoutineFormAction, 'create'>, string> = {
     edit: '적용 시작일부터 기본 회차에 새 규칙을 적용합니다. 그 이후에 예약한 규칙도 새 규칙으로 바뀝니다. 이전 기록, 개별 수정 회차와 진행 중·완료·건너뜀 회차는 유지됩니다.',
     pause: '일시정지 시작일부터 기본 회차 생성을 멈춥니다. 이전 기록과 개별 수정 회차는 유지됩니다.',
     resume: '재개일부터 기본 회차를 다시 생성합니다. 일시정지 기간의 기본 회차는 소급해서 만들지 않습니다.',
     end: '종료일부터 기본 회차 생성을 끝냅니다. 이전 기록과 개별 수정 회차는 유지됩니다.',
 }
 
-const completed: Record<RoutineAction, string> = {
-    create: '루틴을 추가했습니다.',
-    edit: '루틴 규칙을 저장했습니다.',
-    pause: '루틴 일시정지를 저장했습니다.',
-    resume: '루틴 재개를 저장했습니다.',
-    end: '루틴 종료를 저장했습니다.',
-}
-
-const actionLabels: Record<RoutineAction, string> = {
+const actionLabels: Record<RoutineFormAction, string> = {
     create: '저장',
     edit: '저장',
     pause: '일시정지',
@@ -97,10 +94,18 @@ const actionLabels: Record<RoutineAction, string> = {
     end: '루틴 종료',
 }
 
+const actionTones = {
+    create: 'accent',
+    edit: 'accent',
+    pause: 'warning',
+    resume: 'success',
+    end: 'danger',
+} as const
+
 const headingId = 'routine-dialog-heading'
 const dateId = 'routine-dialog-date'
 const dateErrorId = 'routine-dialog-date-error'
-const canPerform = (action: RoutineAction, routine?: Routine) => {
+const canPerform = (action: RoutineFormAction, routine?: Routine) => {
     if (action === 'create') return true
     if (!routine || routine.status === 'ENDED') return false
     if (action === 'pause') return routine.status === 'ACTIVE'
@@ -178,7 +183,7 @@ const RoutineForm = ({
     onSave,
     onClose,
 }: {
-    action: RoutineAction
+    action: RoutineFormAction
     routine?: Routine
     today: string
     saving: boolean
@@ -284,7 +289,7 @@ const RoutineForm = ({
     }
 
     const dateField = (
-        <>
+        <div className="min-w-0 space-y-3">
             <FormItem
                 className="!mb-0 min-w-0"
                 label={dateLabels[action]}
@@ -318,18 +323,26 @@ const RoutineForm = ({
                     </p>
                 )}
             </FormItem>
-            {action !== 'create' && <p>{scope[action]}</p>}
-            {(action === 'edit' || action === 'pause' || action === 'end') && (
-                <p>
-                    제외되는 회차의 할 일은 다른 연결을 유지합니다. 마지막
-                    연결이 사라지면 그 회차 날짜의 시간 미정으로 이동합니다.
-                </p>
+            {action !== 'create' && (
+                <div className="space-y-2 rounded-xl bg-gray-50 px-3 py-2.5 text-sm dark:bg-gray-900/50">
+                    <p>{scope[action]}</p>
+                    {action !== 'resume' && (
+                        <p>
+                            제외되는 회차의 할 일은 다른 연결을 유지합니다.
+                            마지막 연결이 사라지면 그 회차 날짜의 시간 미정으로
+                            이동합니다.
+                        </p>
+                    )}
+                </div>
             )}
             {changingRuleDate &&
                 validDate &&
                 (dateRuleFeedback ? (
                     'routine' in dateRuleFeedback ? (
-                        <div className="space-y-2" role="status">
+                        <div
+                            className="space-y-2 rounded-xl border border-gray-200 p-3 dark:border-gray-700"
+                            role="status"
+                        >
                             <p className="font-semibold">
                                 {date}에 적용되는 규칙
                             </p>
@@ -341,7 +354,7 @@ const RoutineForm = ({
                                 내용을 적용할 수 있습니다.
                             </p>
                             <div className="flex flex-wrap gap-2">
-                                <Button
+                                <PlannerButton
                                     type="button"
                                     onClick={() =>
                                         acceptRuleDate(
@@ -351,8 +364,8 @@ const RoutineForm = ({
                                     }
                                 >
                                     이 날짜의 규칙 불러오기
-                                </Button>
-                                <Button
+                                </PlannerButton>
+                                <PlannerButton
                                     type="button"
                                     onClick={() =>
                                         acceptRuleDate(
@@ -362,7 +375,7 @@ const RoutineForm = ({
                                     }
                                 >
                                     현재 입력 유지
-                                </Button>
+                                </PlannerButton>
                             </div>
                         </div>
                     ) : (
@@ -370,7 +383,7 @@ const RoutineForm = ({
                             <Alert type="danger" duration={0}>
                                 {dateRuleFeedback.message}
                             </Alert>
-                            <Button
+                            <PlannerButton
                                 type="button"
                                 onClick={() => {
                                     setRuleLookup(undefined)
@@ -378,13 +391,13 @@ const RoutineForm = ({
                                 }}
                             >
                                 이 날짜의 규칙 다시 불러오기
-                            </Button>
+                            </PlannerButton>
                         </div>
                     )
                 ) : (
                     <p role="status">적용 날짜의 규칙을 불러오는 중입니다.</p>
                 ))}
-        </>
+        </div>
     )
 
     return (
@@ -396,14 +409,16 @@ const RoutineForm = ({
         >
             {routine &&
                 (action === 'edit' ? (
-                    <p>
+                    <p className="text-sm tabular-nums">
                         불러온 규칙 적용일{' '}
                         <time dateTime={routine.rule.effectiveFrom}>
                             {routine.rule.effectiveFrom}
                         </time>
                     </p>
                 ) : (
-                    <RoutineSummary routine={routine} />
+                    <div className="rounded-xl border border-gray-200 p-3 dark:border-gray-700">
+                        <RoutineSummary routine={routine} />
+                    </div>
                 ))}
             {action === 'edit' && dateField}
             {ruleForm ? (
@@ -423,13 +438,18 @@ const RoutineForm = ({
                 dateField
             )}
             {message}
-            <div className="flex flex-wrap justify-end gap-2">
-                <Button type="button" disabled={saving} onClick={onClose}>
+            <div className="planner-dialog-actions">
+                <PlannerButton
+                    type="button"
+                    disabled={saving}
+                    onClick={onClose}
+                >
                     취소
-                </Button>
-                <Button
+                </PlannerButton>
+                <PlannerButton
                     type="submit"
                     variant="solid"
+                    tone={actionTones[action]}
                     loading={saving}
                     disabled={blocked || (changingRuleDate && validDate)}
                     aria-disabled={
@@ -437,7 +457,7 @@ const RoutineForm = ({
                     }
                 >
                     {actionLabels[action]}
-                </Button>
+                </PlannerButton>
             </div>
         </Form>
     )
@@ -447,6 +467,7 @@ const RoutineDialog = ({
     target,
     today,
     onSaved,
+    onDeleted,
     onRefresh,
     onClose,
     onAfterClose,
@@ -460,8 +481,10 @@ const RoutineDialog = ({
     const inFlight = useRef(false)
     const heading = useRef<HTMLHeadingElement>(null)
     const titleInput = useRef<HTMLInputElement>(null)
-    const canSave = canPerform(action, routine)
-    const formReady = canSave && (action === 'create' || Boolean(routine))
+    const formReady = action !== 'delete' && canPerform(action, routine)
+    const canDelete =
+        action === 'delete' && routine && canDeleteRoutine(routine, today)
+    const blocked = feedback?.kind === 'reload' || feedback?.kind === 'missing'
 
     useEffect(() => {
         const appElement = document.getElementById('root')
@@ -568,7 +591,30 @@ const RoutineDialog = ({
         }
     }
 
+    const reportMutationFailure = async (
+        failure: unknown,
+        fallback: string,
+        date?: string,
+    ) => {
+        const status = scheduleErrorStatus(failure)
+        if (status === 409 && routine) {
+            await refreshConflict(date)
+        } else if (status === 404 && routine) {
+            setFeedback({
+                kind: 'missing',
+                message: '루틴을 찾을 수 없습니다.',
+            })
+            onRefresh()
+        } else {
+            setFeedback({
+                kind: 'error',
+                message: scheduleErrorMessage(failure, fallback),
+            })
+        }
+    }
+
     const save = (date: string, rule?: RoutineRuleInput) => {
+        if (action === 'delete') return
         void run(async () => {
             try {
                 let saved: Routine
@@ -592,30 +638,30 @@ const RoutineDialog = ({
                 } else {
                     return
                 }
-                onSaved(
-                    saved,
-                    `${completed[action]} ${dateLabels[action]} ${date}`,
-                )
+                onSaved(saved)
                 onClose()
             } catch (failure) {
-                const status = scheduleErrorStatus(failure)
-                if (status === 409 && routine) {
-                    await refreshConflict(action === 'edit' ? date : undefined)
-                } else if (status === 404 && routine) {
-                    setFeedback({
-                        kind: 'missing',
-                        message: '루틴을 찾을 수 없습니다.',
-                    })
-                    onRefresh()
-                } else {
-                    setFeedback({
-                        kind: 'error',
-                        message: scheduleErrorMessage(
-                            failure,
-                            '변경을 저장하지 못했습니다.',
-                        ),
-                    })
-                }
+                await reportMutationFailure(
+                    failure,
+                    '변경을 저장하지 못했습니다.',
+                    action === 'edit' ? date : undefined,
+                )
+            }
+        })
+    }
+
+    const remove = () => {
+        if (!canDelete || !routine || blocked) return
+        void run(async () => {
+            try {
+                await deleteRoutine(routine.id, routine.version)
+                await onDeleted(routine.id)
+                onClose()
+            } catch (failure) {
+                await reportMutationFailure(
+                    failure,
+                    '루틴을 삭제하지 못했습니다.',
+                )
             }
         })
     }
@@ -631,15 +677,19 @@ const RoutineDialog = ({
                     <div className="mt-2 space-y-2">
                         <RoutineSummary details routine={routine} />
                         <p>
-                            {canSave
-                                ? '최신 규칙과 기록을 확인한 뒤 현재 입력으로 다시 저장할 수 있습니다.'
-                                : '현재 루틴 상태에서 이 작업을 진행할 수 없습니다.'}
+                            {formReady &&
+                                '최신 규칙과 기록을 확인한 뒤 현재 입력으로 다시 저장할 수 있습니다.'}
+                            {canDelete &&
+                                '최신 규칙과 기록을 확인한 뒤 다시 삭제할 수 있습니다.'}
+                            {!formReady &&
+                                !canDelete &&
+                                '현재 루틴 상태에서 이 작업을 진행할 수 없습니다.'}
                         </p>
                     </div>
                 )}
             </Alert>
             {feedback.kind === 'reload' && (
-                <Button
+                <PlannerButton
                     type="button"
                     loading={saving}
                     onClick={() =>
@@ -647,17 +697,15 @@ const RoutineDialog = ({
                     }
                 >
                     최신 루틴 다시 불러오기
-                </Button>
+                </PlannerButton>
             )}
         </div>
     )
 
     return (
-        <Dialog
+        <PlannerDialog
             isOpen
             aria={{ labelledby: headingId, modal: true }}
-            overlayClassName="overflow-y-auto overscroll-contain"
-            contentClassName="!my-4 !p-4 sm:!my-8 sm:!p-6"
             closable={false}
             closeTimeoutMS={0}
             shouldCloseOnOverlayClick={false}
@@ -677,7 +725,7 @@ const RoutineDialog = ({
                 ref={heading}
                 id={headingId}
                 tabIndex={-1}
-                className="mb-4 text-xl"
+                className="planner-dialog-title"
             >
                 {action === 'edit' && routine?.status === 'ENDED'
                     ? '루틴 상세'
@@ -690,15 +738,42 @@ const RoutineDialog = ({
                     today={today}
                     titleRef={titleInput}
                     saving={saving}
-                    blocked={
-                        feedback?.kind === 'reload' ||
-                        feedback?.kind === 'missing'
-                    }
+                    blocked={blocked}
                     message={message}
                     onRuleLoaded={setRoutine}
                     onSave={save}
                     onClose={close}
                 />
+            ) : canDelete && routine ? (
+                <div className="space-y-4" aria-busy={saving}>
+                    {feedback?.kind !== 'conflict' && (
+                        <RoutineSummary routine={routine} />
+                    )}
+                    <p>
+                        이 루틴을 목록에서 삭제할까요? 이전 회차 기록은
+                        유지됩니다.
+                    </p>
+                    {message}
+                    <div className="planner-dialog-actions">
+                        <PlannerButton
+                            type="button"
+                            disabled={saving}
+                            onClick={close}
+                        >
+                            취소
+                        </PlannerButton>
+                        <PlannerButton
+                            type="button"
+                            variant="solid"
+                            tone="danger"
+                            loading={saving}
+                            disabled={blocked}
+                            onClick={remove}
+                        >
+                            삭제
+                        </PlannerButton>
+                    </div>
+                </div>
             ) : (
                 <div className="space-y-4">
                     {message}
@@ -725,9 +800,9 @@ const RoutineDialog = ({
                             />
                         </div>
                     )}
-                    <div className="flex flex-wrap justify-end gap-2">
+                    <div className="planner-dialog-actions">
                         {!routine && feedback?.kind === 'error' && (
-                            <Button
+                            <PlannerButton
                                 type="button"
                                 onClick={() => {
                                     setFeedback(undefined)
@@ -736,15 +811,15 @@ const RoutineDialog = ({
                                 }}
                             >
                                 다시 불러오기
-                            </Button>
+                            </PlannerButton>
                         )}
-                        <Button type="button" onClick={close}>
+                        <PlannerButton type="button" onClick={close}>
                             닫기
-                        </Button>
+                        </PlannerButton>
                     </div>
                 </div>
             )}
-        </Dialog>
+        </PlannerDialog>
     )
 }
 

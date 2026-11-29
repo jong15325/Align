@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import Button from '@/components/ui/Button'
+import Button from '@/components/shared/planner/PlannerButton'
 import Checkbox from '@/components/ui/Checkbox'
 import { Form, FormItem } from '@/components/ui/Form'
 import Input from '@/components/ui/Input'
@@ -350,7 +350,7 @@ const ScheduleFields = (props: Props) => {
                 {fieldError?.message}
             </span>
             {feedback}
-            <div className="mt-4 flex flex-wrap justify-end gap-2">
+            <div className="planner-dialog-actions">
                 <Button
                     id={closeId}
                     type="button"
@@ -362,6 +362,7 @@ const ScheduleFields = (props: Props) => {
                 <Button
                     type="submit"
                     variant="solid"
+                    tone={moveOnly ? 'info' : 'accent'}
                     loading={saving}
                     disabled={saveBlocked}
                     aria-disabled={saving || saveBlocked}
