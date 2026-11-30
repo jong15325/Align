@@ -3,7 +3,6 @@ import type { FormEvent, ReactNode } from 'react'
 import PlannerButton from '@/components/shared/planner/PlannerButton'
 import { Form, FormItem } from '@/components/ui/Form'
 import Input from '@/components/ui/Input'
-import Radio from '@/components/ui/Radio'
 import Select from '@/components/ui/Select'
 import type {
     Task,
@@ -16,20 +15,19 @@ import {
     formatPlanDate,
     isScheduleDate,
     maxScheduleDate,
-    scheduleTime,
-    shiftDate,
 } from '../schedule/scheduleTime'
 import TaskDateField from './TaskDateField'
 import TaskParentPicker from './TaskParentPicker'
+import TaskTimeFields from './TaskTimeFields'
 import { describeTaskParent, readParentUpdate } from './taskParents'
 import type { ParentUpdates } from './taskParents'
+import { resolveTaskTime, taskTimeDraft } from './taskTime'
+import type { TaskTimeDraft, TaskTimeField } from './taskTime'
 
-type Draft = {
+type Draft = TaskTimeDraft & {
     title: string
     placementMode: TaskPlacementMode
     planDate: string
-    startDay: 0 | 1
-    startTime: string
     links: TaskParent[]
     fallbackParent?: TaskParent
     tagIds: string[]
@@ -51,9 +49,8 @@ const placementFieldId = 'task-detail-placement'
 const tagFieldId = 'task-detail-tags'
 const fieldId = (field: Field) => 'task-detail-' + field
 const fieldErrorId = 'task-detail-field-error'
-const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/
 
-type Field = 'title' | 'planDate' | 'startTime' | 'placement'
+type Field = 'title' | 'planDate' | 'placement' | TaskTimeField
 
 const placementOptions: { value: TaskPlacementMode; label: string }[] = [
     { value: 'UNDATED', label: '날짜 미정' },
@@ -66,13 +63,7 @@ const toDraft = (task: Task): Draft => ({
     title: task.title,
     placementMode: task.placementMode,
     planDate: task.planDate ?? '',
-    startTime: task.startsAt ? scheduleTime(task.startsAt) : '',
-    startDay:
-        task.planDate &&
-        task.startsAt &&
-        task.startsAt.slice(0, 10) > task.planDate
-            ? 1
-            : 0,
+    ...taskTimeDraft(task.planDate ?? '', task.startsAt, task.endsAt),
     links: task.links,
     tagIds: task.tags.map(({ id }) => id),
 })
@@ -152,13 +143,10 @@ const TaskDetailFields = ({
     }
 
     const acceptLatestPlacement = () => {
-        const current = toDraft(task)
         edit({
-            placementMode: current.placementMode,
-            planDate: current.planDate,
-            startDay: current.startDay,
-            startTime: current.startTime,
-            links: current.links,
+            ...toDraft(task),
+            title: draft.title,
+            tagIds: draft.tagIds,
             fallbackParent: undefined,
         })
     }
@@ -179,10 +167,11 @@ const TaskDetailFields = ({
         }
         const planDate =
             linked || draft.placementMode === 'UNDATED' ? null : draft.planDate
-        const placement = {
+        const placement: TaskPlacement = {
             placementMode: draft.placementMode,
             planDate,
-            startsAt: null as string | null,
+            startsAt: null,
+            endsAt: null,
         }
         if (linked) {
             if (!draft.links.length) {
@@ -217,19 +206,13 @@ const TaskDetailFields = ({
                 return
             }
             if (planDate && draft.placementMode === 'TIMED') {
-                if (draft.startDay === 1 && planDate === maxScheduleDate) {
-                    reject(
-                        'planDate',
-                        '다음 날 시각을 사용하려면 9999년 12월 30일 또는 그 이전을 선택해 주세요.',
-                    )
+                const times = resolveTaskTime(planDate, draft)
+                if ('field' in times) {
+                    reject(times.field, times.message)
                     return
                 }
-                if (!timePattern.test(draft.startTime)) {
-                    reject('startTime', '시작 시각을 입력해 주세요.')
-                    return
-                }
-                placement.startsAt =
-                    shiftDate(planDate, draft.startDay) + 'T' + draft.startTime
+                placement.startsAt = times.startsAt
+                placement.endsAt = times.endsAt
             }
         }
         onSave({
@@ -412,6 +395,10 @@ const TaskDetailFields = ({
                                 onChange={(planDate) =>
                                     edit({
                                         planDate,
+                                        ...(planDate === maxScheduleDate && {
+                                            startDay: 0,
+                                            endDay: 0,
+                                        }),
                                         placementMode:
                                             draft.placementMode === 'UNDATED'
                                                 ? 'DATE_ONLY'
@@ -422,8 +409,7 @@ const TaskDetailFields = ({
                                     edit({
                                         planDate: '',
                                         placementMode: 'UNDATED',
-                                        startDay: 0,
-                                        startTime: '',
+                                        ...taskTimeDraft('', null),
                                     })
                                 }
                             />
@@ -432,42 +418,20 @@ const TaskDetailFields = ({
                 </>
             )}
             {draft.placementMode === 'TIMED' && (
-                <div className="flex flex-col gap-2">
-                    <fieldset>
-                        <legend className="sr-only">시작 시각 날짜</legend>
-                        <Radio.Group
-                            name="task-start-day"
-                            value={draft.startDay}
-                            disabled={saving}
-                            onChange={(startDay: 0 | 1) => edit({ startDay })}
-                        >
-                            <Radio value={0} className="min-h-11">
-                                당일
-                            </Radio>
-                            <Radio value={1} className="min-h-11">
-                                다음 날
-                            </Radio>
-                        </Radio.Group>
-                    </fieldset>
-                    <FormItem
-                        className="!mb-0 min-w-0"
-                        label="시작 시각"
-                        htmlFor={fieldId('startTime')}
-                    >
-                        <Input
-                            {...fieldProps('startTime')}
-                            required
-                            type="time"
-                            className="min-w-0 max-w-full"
-                            value={draft.startTime}
-                            disabled={saving}
-                            invalid={fieldError?.field === 'startTime'}
-                            onChange={(event) =>
-                                edit({ startTime: event.currentTarget.value })
-                            }
-                        />
-                    </FormItem>
-                </div>
+                <TaskTimeFields
+                    idPrefix="task-detail"
+                    planDate={draft.planDate}
+                    draft={draft}
+                    disabled={saving}
+                    invalidField={
+                        fieldError?.field === 'startTime' ||
+                        fieldError?.field === 'endTime'
+                            ? fieldError.field
+                            : undefined
+                    }
+                    errorId={fieldErrorId}
+                    onChange={edit}
+                />
             )}
             <FormItem className="!mb-0" label="태그" htmlFor={tagFieldId}>
                 <TagPicker

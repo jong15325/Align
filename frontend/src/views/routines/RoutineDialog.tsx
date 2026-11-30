@@ -17,6 +17,7 @@ import type {
     Routine,
     RoutineLifecycleAction,
     RoutineRuleInput,
+    RoutineTime,
 } from '@/services/RoutineService'
 import {
     scheduleErrorMessage,
@@ -38,8 +39,10 @@ import {
 import type { RoutineRuleFieldError } from './routineRule'
 import TagList from '@/views/tags/TagList'
 
+type RoutinePlacement = { planDate: string; start: RoutineTime }
+
 export type RoutineDialogTarget =
-    | { action: 'create' }
+    | { action: 'create'; placement?: RoutinePlacement }
     | { action: 'edit' | 'delete' | RoutineLifecycleAction; id: string }
 
 type RoutineAction = RoutineDialogTarget['action']
@@ -55,7 +58,7 @@ type DateRuleFeedback = { date: string } & (
 type Props = {
     target: RoutineDialogTarget
     today: string
-    onSaved: (routine: Routine) => void
+    onSaved: (routine: Routine) => Promise<void> | void
     onDeleted: (id: string) => Promise<void>
     onRefresh: () => void
     onClose: () => void
@@ -174,6 +177,7 @@ const RoutineSummary = ({
 const RoutineForm = ({
     action,
     routine,
+    placement,
     today,
     saving,
     blocked,
@@ -185,6 +189,7 @@ const RoutineForm = ({
 }: {
     action: RoutineFormAction
     routine?: Routine
+    placement?: RoutinePlacement
     today: string
     saving: boolean
     blocked: boolean
@@ -201,9 +206,19 @@ const RoutineForm = ({
             : routine?.startsOn
     const firstDay = earliestDate && earliestDate > today ? earliestDate : today
     const minDate = action === 'create' ? minScheduleDate : firstDay
-    const [date, setDate] = useState(firstDay)
+    const [date, setDate] = useState(placement?.planDate ?? firstDay)
     const [loadedDate, setLoadedDate] = useState(firstDay)
-    const [draft, setDraft] = useState(() => toRoutineRuleDraft(routine?.rule))
+    const [draft, setDraft] = useState(() => {
+        const initial = toRoutineRuleDraft(routine?.rule)
+        if (!placement) return initial
+        return {
+            ...initial,
+            timed: true,
+            startTime: placement.start.time,
+            startDay: placement.start.dayOffset,
+            endDay: placement.start.dayOffset,
+        }
+    })
     const [dirty, setDirty] = useState(false)
     const [ruleLookup, setRuleLookup] = useState<DateRuleFeedback>()
     const [ruleLoadAttempt, setRuleLoadAttempt] = useState(0)
@@ -474,6 +489,7 @@ const RoutineDialog = ({
 }: Props) => {
     const { action } = target
     const id = 'id' in target ? target.id : undefined
+    const placement = action === 'create' ? target.placement : undefined
     const [routine, setRoutine] = useState<Routine>()
     const [loadAttempt, setLoadAttempt] = useState(0)
     const [feedback, setFeedback] = useState<Feedback>()
@@ -638,7 +654,7 @@ const RoutineDialog = ({
                 } else {
                     return
                 }
-                onSaved(saved)
+                await onSaved(saved)
                 onClose()
             } catch (failure) {
                 await reportMutationFailure(
@@ -727,14 +743,17 @@ const RoutineDialog = ({
                 tabIndex={-1}
                 className="planner-dialog-title"
             >
-                {action === 'edit' && routine?.status === 'ENDED'
-                    ? '루틴 상세'
-                    : headings[action]}
+                {placement
+                    ? '반복 루틴 추가'
+                    : action === 'edit' && routine?.status === 'ENDED'
+                      ? '루틴 상세'
+                      : headings[action]}
             </h2>
             {formReady ? (
                 <RoutineForm
                     action={action}
                     routine={routine}
+                    placement={placement}
                     today={today}
                     titleRef={titleInput}
                     saving={saving}

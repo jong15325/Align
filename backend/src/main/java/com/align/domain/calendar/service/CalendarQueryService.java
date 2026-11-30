@@ -89,7 +89,8 @@ public class CalendarQueryService {
                 dayTasks.stream().filter(task -> task.startsAt() == null).map(TaskItem::new))
             .toList();
         List<TaskResponse> remaining = timed.stream()
-            .filter(task -> task.completedAt() == null && !task.startsAt().isAfter(nowLocal))
+            .filter(task -> task.completedAt() == null
+                && !Objects.requireNonNullElse(task.endsAt(), task.startsAt()).isAfter(nowLocal))
             .toList();
 
         return new CalendarTodayResponse(
@@ -168,7 +169,7 @@ public class CalendarQueryService {
 
     private static CalendarWeekResponse.Item taskWeekItem(TaskResponse task) {
         return new CalendarWeekResponse.Item(
-            task.kind(), task.id(), task.title(), task.planDate(), task.startsAt(), null, task.completedAt(),
+            task.kind(), task.id(), task.title(), task.planDate(), task.startsAt(), task.endsAt(), task.completedAt(),
             task.completedAt() == null ? ScheduleStatus.SCHEDULED : ScheduleStatus.COMPLETED
         );
     }

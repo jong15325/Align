@@ -66,8 +66,21 @@ public class TaskService {
     }
 
     @Transactional
-    public TaskResponse create(String title) {
-        return TaskResponse.from(repository.saveAndFlush(new Task(normalizeTitle(title))));
+    public TaskResponse create(String title, LocalDate planDate, LocalDateTime startsAt, LocalDateTime endsAt,
+                               List<Long> tagIds) {
+        TaskPlacementMode mode = planDate == null ? TaskPlacementMode.UNDATED : TaskPlacementMode.DATE_ONLY;
+        if (startsAt != null || endsAt != null) {
+            mode = TaskPlacementMode.TIMED;
+        }
+        validatePlacement(mode, planDate, startsAt, endsAt, Map.of());
+        Task task = new Task(normalizeTitle(title));
+        task.place(mode, planDate, startsAt, endsAt);
+        Task saved = repository.saveAndFlush(task);
+        if (tagIds == null || tagIds.isEmpty()) {
+            return TaskResponse.from(saved);
+        }
+        tags.replaceTaskTags(saved.getId(), tagIds);
+        return response(saved);
     }
 
     @Transactional
@@ -89,9 +102,10 @@ public class TaskService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public TaskResponse changePlacement(long id, TaskPlacementMode mode, LocalDate planDate, LocalDateTime startsAt,
+                                        LocalDateTime endsAt,
                                         long version, String title, List<Long> tagIds, Map<Long, Long> parentVersions,
                                         FallbackLink fallbackLink) {
-        validatePlacement(mode, planDate, startsAt, parentVersions);
+        validatePlacement(mode, planDate, startsAt, endsAt, parentVersions);
         if (fallbackLink != null && mode != TaskPlacementMode.DATE_ONLY) {
             throw new TaskValidationException("시간 미정으로 옮길 때만 마지막 해제 일정을 입력하세요.");
         }
@@ -110,7 +124,7 @@ public class TaskService {
         }
         String nextTitle = title == null ? null : normalizeTitle(title);
         boolean linksChanged = links.replace(id, previous, parentVersions.keySet(), parents);
-        task.place(mode, planDate, startsAt);
+        task.place(mode, planDate, startsAt, endsAt);
         return editAndRespond(task, nextTitle, tagIds, linksChanged);
     }
 
@@ -210,9 +224,12 @@ public class TaskService {
     }
 
     private static void validatePlacement(TaskPlacementMode mode, LocalDate planDate, LocalDateTime startsAt,
-                                          Map<Long, Long> parents) {
+                                          LocalDateTime endsAt, Map<Long, Long> parents) {
         if (mode != TaskPlacementMode.LINKED && !parents.isEmpty()) {
             throw new TaskValidationException("일정 연결 배치에서만 연결할 일정을 입력하세요.");
+        }
+        if (mode != TaskPlacementMode.TIMED && endsAt != null) {
+            throw new TaskValidationException("시간을 정한 할 일에만 종료 시각을 입력하세요.");
         }
         switch (mode) {
             case UNDATED -> {
@@ -225,7 +242,7 @@ public class TaskService {
                     throw new TaskValidationException("시간 미정 할 일에는 계획 날짜만 입력하세요.");
                 }
             }
-            case TIMED -> validateTimedPlacement(planDate, startsAt);
+            case TIMED -> validateTimedPlacement(planDate, startsAt, endsAt);
             case LINKED -> {
                 if (parents.isEmpty() || planDate != null || startsAt != null) {
                     throw new TaskValidationException("일정 연결 배치에는 연결할 일정만 하나 이상 입력하세요.");
@@ -234,16 +251,26 @@ public class TaskService {
         }
     }
 
-    private static void validateTimedPlacement(LocalDate planDate, LocalDateTime startsAt) {
+    private static void validateTimedPlacement(LocalDate planDate, LocalDateTime startsAt, LocalDateTime endsAt) {
         if (planDate == null || startsAt == null) {
             throw new TaskValidationException("시각을 정하려면 계획 날짜와 시작 시각을 입력하세요.");
         }
-        LocalDate startDate = startsAt.toLocalDate();
-        if (!startDate.equals(planDate) && !startDate.equals(planDate.plusDays(1))) {
-            throw new TaskValidationException("시작 시각은 계획 날짜 또는 다음 날이어야 합니다.");
+        validatePlanTime(planDate, startsAt, "시작 시각");
+        if (endsAt != null) {
+            validatePlanTime(planDate, endsAt, "종료 시각");
+            if (!endsAt.isAfter(startsAt)) {
+                throw new TaskValidationException("종료 시각은 시작 시각보다 늦어야 합니다.");
+            }
         }
-        if (startsAt.getSecond() != 0 || startsAt.getNano() != 0) {
-            throw new TaskValidationException("시작 시각은 분 단위로 입력하세요.");
+    }
+
+    private static void validatePlanTime(LocalDate planDate, LocalDateTime time, String field) {
+        LocalDate actualDate = time.toLocalDate();
+        if (!actualDate.equals(planDate) && !actualDate.equals(planDate.plusDays(1))) {
+            throw new TaskValidationException(field + "은 계획 날짜 또는 다음 날이어야 합니다.");
+        }
+        if (time.getSecond() != 0 || time.getNano() != 0) {
+            throw new TaskValidationException(field + "은 분 단위로 입력하세요.");
         }
     }
 

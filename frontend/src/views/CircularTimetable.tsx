@@ -160,7 +160,7 @@ const ScheduleDial = ({
                     return ring.map(({ entry, start, end }) => {
                         const fill = statusColors[dialStatus(entry)]
 
-                        if (entry.kind === 'TASK' || !entry.endsAt) {
+                        if (!entry.endsAt) {
                             return (
                                 <span
                                     key={dayItemKey(entry)}

@@ -8,7 +8,7 @@
 | --- | --- |
 | 화면 | 오늘·주간·할 일·반복 루틴을 실제 저장 API와 연결했다. 오늘은 계획 날짜로 조회하고, 주간은 월요일 날짜로 조회한다. 할 일과 반복 루틴은 태그 한 개로 필터링한다. [프런트 라우트](../../frontend/src/configs/routes.config/routes.config.ts) |
 | 조회와 변경 | 일정과 반복 회차는 같은 계획 날짜 모델을 사용한다. 할 일은 독립 배치 또는 일정과의 연결을 원본 한 건으로 관리하며, 공통 태그를 지정할 수 있다. 변경 요청에는 버전을 보내고 성공 후 관련 SWR 조회를 갱신한다. [달력 조회](../../backend/src/main/java/com/align/domain/calendar/service/CalendarQueryService.java), [할 일 저장](../../backend/src/main/java/com/align/domain/task/service/TaskService.java) |
-| 저장 | Flyway V2에서 V1의 단건 일정에 계획 날짜를 채우고 반복 루틴, 회차, 할 일, 연결과 태그를 저장할 스키마를 구성한다. V3는 루틴 관리 목록에서 삭제한 시각을 기록하는 `routine.deleted_at`을 추가한다. [V2 이행](../../backend/src/main/resources/db/migration/V2__extend_align_schedule_schema.sql), [V3 이행](../../backend/src/main/resources/db/migration/V3__add_routine_deletion_marker.sql) |
+| 저장 | Flyway V2에서 V1의 단건 일정에 계획 날짜를 채우고 반복 루틴, 회차, 할 일, 연결과 태그를 저장할 스키마를 구성한다. V3는 루틴 관리 목록에서 삭제한 시각을 기록하는 `routine.deleted_at`을, V4는 할 일의 선택형 종료 시각 `task.ends_at`을 추가한다. [V2 이행](../../backend/src/main/resources/db/migration/V2__extend_align_schedule_schema.sql), [V3 이행](../../backend/src/main/resources/db/migration/V3__add_routine_deletion_marker.sql), [V4 이행](../../backend/src/main/resources/db/migration/V4__add_task_end_time.sql) |
 | 검수 | 화면 설계는 승인한 목업을 따른다. 실제 DB·API·Chrome에서 수행한 검수와 남은 확인은 [6단계 통합 검수](#6단계-통합-검수)에 기록한다. |
 
 ## 화면 주소와 공통 UI
@@ -39,6 +39,7 @@
 - `Home`은 계획 날짜를 사용하는 SWR 조회·저장으로 `ScheduleTimeline`, `CircularTimetable`과 `ScheduleCreateDialog`를 연결한다. 제목과 날짜 조작, 지금·다음을 공통 상단에 두고, 목록과 원형 화면은 같은 일정의 상세 행과 조작을 공유한다.
 - 1280px 이상은 하루 시간표와 보조 목록을 2:1로 배치한다. 그보다 좁으면 날짜 조작, 요약, 빠른 이동, 시간표, 시간 미정, 남은 일을 한 열에 둔다. 두 빠른 이동 링크는 최신 건수를 보여 주며 누르면 해당 목록 제목으로 스크롤하고 포커스를 옮긴다.
 - `/home`에서 한국 시간 자정이 되면 새 오늘의 계획을 불러온다. `/home/:planDate`는 선택일 조회를 유지한다. 이전·다음 날과 날짜 선택은 명시한 계획 날짜를 열고 `오늘`은 `/home`으로 이동한다. 유효하지 않은 날짜를 주소에서 열면 `/home`으로 이동한다. 추가 폼은 현재 보고 있는 계획 날짜를 기본값으로 사용한다.
+- `ScheduleTimeline`의 빈 구간은 앞선 확정 종료와 뒤 항목의 시작으로 표시한다. PC와 모바일에서 같은 빈 구간의 `추가` 메뉴로 `GapTaskDialog` 또는 루틴 생성용 `RoutineDialog`를 연다. 계획 날짜와 구간의 실제 시작 시각을 전달하며, 루틴의 시작은 시각과 당일·다음 날 오프셋으로 구성한다. 종료 시각은 사용자가 입력한다. 성공 후 관련 조회를 갱신하며 기존 항목의 시각은 유지한다. [빈 구간과 추가](../../frontend/src/views/schedule/ScheduleTimeline.tsx), [오늘 화면](../../frontend/src/views/Home.tsx)
 - 시간표, 요약, 시간 미정, 남은 일의 행은 같은 항목과 완료 상태를 참조한다. 지난 계획일의 일정이 현재 요약에 나타날 때는 원래 계획 날짜를 함께 보여 준다. 직접 시각을 지정한 할 일은 원본의 완료·되돌리기를 조작하며, 완료 후에도 시간표에서 확인한다. [오늘 화면의 승인 규칙](prototype-design.md#오늘-화면)
 
 ### 주간
@@ -77,23 +78,23 @@
 | --- | --- |
 | `GET /api/today?date=YYYY-MM-DD` | `planDate, timeZone, serverNow, timeline, untimed, remaining, now, next`. 시간표와 남은 일의 같은 항목은 동일한 종류와 ID를 갖는다. 요약은 실제 오늘을 열 때 제공하고, 이전 계획일에서 이어지는 일정은 계획 날짜와 함께 반환한다. |
 | `GET /api/weeks?startDate=YYYY-MM-DD` | 입력은 한국 날짜의 월요일이다. 응답은 `startDate, endDate, today, days`를 포함한다. 각 날짜는 `planDate, timelineCount, untimedCount, items, additionalCount`를 반환하고 `items`는 최대 세 건이다. 같은 계획 날짜 기준으로 집계한다. |
-| `GET /api/tasks?completed=false&tagId=…` | 원본 할 일마다 한 행을 반환한다. `completedAt, placementMode, planDate, startsAt, displayPlanDate, links, tags, version`을 제공한다. 연결 목록에는 부모 ID·계획 날짜·시각·제목·상태·버전을 담는다. |
+| `GET /api/tasks?completed=false&tagId=…` | 원본 할 일마다 한 행을 반환한다. `completedAt, placementMode, planDate, startsAt, endsAt, displayPlanDate, links, tags, version`을 제공한다. 연결 목록에는 부모 ID·계획 날짜·시각·제목·상태·버전을 담는다. |
 | `GET /api/routines?tagId=…` | 반복 루틴과 현재 기본 규칙, 요일, 시작·종료, 태그, 정지·종료 상태, 버전을 반환한다. 관리 목록에서 삭제한 루틴은 제외한다. 상세에서 적용 시작일과 관리에 필요한 규칙을 조회한다. |
 | `GET /api/occurrences?planDate=YYYY-MM-DD` | 할 일을 연결할 수 있는 일반 일정과 실제 반복 회차의 후보를 반환한다. 건너뜀·삭제·발생 제외 회차는 선택 후보에서 제외한다. |
 | `GET /api/tags` | 공통 태그 ID, 이름과 버전을 반환한다. |
 | `GET /api/schedules/{id}`, `GET /api/occurrences/{id}`, `GET /api/tasks/{id}` | 상세 편집용 원본과 버전, 관련 연결을 제공한다. 일정과 할 일의 삭제 확인에서 연결 건수를 사용한다. |
 | `GET /api/routines/{id}?date=YYYY-MM-DD` | 루틴의 상태와 버전, 기준 날짜에 유효한 규칙 및 태그를 반환한다. `date`를 생략하면 한국 시간의 오늘을 기준으로 조회한다. |
 
-오늘의 항목은 `kind`로 `SCHEDULE`, `ROUTINE_OCCURRENCE`, `TASK`를 구분한다. 일정과 회차는 `id, planDate, originalPlanDate, routineId, title, startsAt, endsAt, status, autoStart, startedAt, completedAt, tags, linkedTasks, version`을 사용한다. 반복의 원래 날짜와 루틴 ID는 단건 일정에서는 비어 있다. 직접 배치한 할 일도 원본의 ID와 완료 여부를 사용한다. 주간 대표 일정·건수는 해당 날짜의 오늘 화면에 표시하는 독립 배치 항목을 기준으로 계산하며 연결된 할 일은 부모 상세에서 확인한다.
+오늘의 항목은 `kind`로 `SCHEDULE`, `ROUTINE_OCCURRENCE`, `TASK`를 구분한다. 일정과 회차는 `id, planDate, originalPlanDate, routineId, title, startsAt, endsAt, status, autoStart, startedAt, completedAt, tags, linkedTasks, version`을 사용한다. 반복의 원래 날짜와 루틴 ID는 단건 일정에서는 비어 있다. 직접 배치한 할 일은 원본의 ID, 완료 여부와 시작·종료 시각을 사용한다. 주간 대표 항목·건수는 해당 날짜의 오늘 화면에 표시하는 독립 배치를 기준으로 계산하며, 대표 할 일에도 종료 시각을 반환한다. 종료 시각을 지정하지 않은 할 일의 `endsAt`은 `null`이다. 연결된 할 일은 부모 상세에서 확인한다.
 
-오늘 요약의 `지금`은 실제 시작 시각이 가장 최근인 진행 건으로 정하고 동률이면 시간표 순서를 따른다. `다음`은 시작 시각이 현재보다 늦은 예정 일정과 미완료 시각 지정 할 일 중 가장 가까운 항목을 고른다. 오늘 계획 항목과 전날 계획이면서 실제 오늘 시작하는 항목을 포함한다. 남은 일 판정은 [승인된 시각 기준](prototype-design.md#남은-일에-포함하는-기준)을 사용한다. 선택한 계획 날짜에 직접 시각을 지정한 할 일은 시작 시각에 도달했을 때 미완료 상태이면 남은 일에 포함한다.
+오늘 요약의 `지금`은 실제 시작 시각이 가장 최근인 진행 건으로 정하고 동률이면 시간표 순서를 따른다. `다음`은 시작 시각이 현재보다 늦은 예정 일정과 미완료 시각 지정 할 일 중 가장 가까운 항목을 고른다. 오늘 계획 항목과 전날 계획이면서 실제 오늘 시작하는 항목을 포함한다. 선택한 계획 날짜에 직접 시각을 지정한 미완료 할 일은 서버 시계가 실제 종료 시각에 도달한 때부터 남은 일에 포함한다. 시작만 지정한 할 일은 실제 시작 시각부터 포함한다. [남은 일의 시각 기준](prototype-design.md#남은-일에-포함하는-기준)
 
 ### 생성과 변경
 
 | 기능 | 요청과 핵심 계약 |
 | --- | --- |
 | 단건 일정 | `POST /api/schedules`와 `PATCH /api/schedules/{id}`는 계획 날짜·시각·태그를 저장한다. `PATCH /api/schedules/{id}/status`는 상태를 바꾸고 `DELETE /api/schedules/{id}?version=…`는 단건 일정을 삭제한다. 날짜 이동에서도 일정 ID를 사용한다. |
-| 할 일 | `POST /api/tasks`는 제목만으로 등록한다. `PATCH /api/tasks/{id}`로 제목·태그를 바꾼다. 직접 시각을 지정한 할 일과 일정에 연결한 할 일의 완료·되돌리기는 같은 원본의 `PATCH /api/tasks/{id}/completion`으로 처리한다. `PUT /api/tasks/{id}/placement`로 배치를 교체한다. `DELETE /api/tasks/{id}?version=…`는 원본과 연결에 반영한다. |
+| 할 일 | `POST /api/tasks`는 제목과 선택한 배치·태그를 한 트랜잭션으로 저장한다. 제목만 보내는 빠른 추가도 지원한다. `PATCH /api/tasks/{id}`로 제목·태그를 바꾼다. 직접 시각을 지정한 할 일과 일정에 연결한 할 일의 완료·되돌리기는 같은 원본의 `PATCH /api/tasks/{id}/completion`으로 처리한다. `PUT /api/tasks/{id}/placement`로 배치를 교체한다. `DELETE /api/tasks/{id}?version=…`는 원본과 연결에 반영한다. |
 | 루틴 | `POST /api/routines`, `PATCH /api/routines/{id}`로 규칙을 저장한다. `POST /api/routines/{id}/pause`, `POST /api/routines/{id}/resume`, `POST /api/routines/{id}/end`에는 날짜와 루틴 버전을 보낸다. 적용 날짜와 이력 보존 범위를 저장 전에 안내한다. |
 | 루틴 삭제 | `DELETE /api/routines/{id}?version=…`는 서울 기준 오늘이 `endsBefore`와 같거나 그 이후인 루틴을 관리 목록에서 숨기고 `204`를 반환한다. 회차와 이력은 보존한다. [루틴 API](../../backend/src/main/java/com/align/domain/routine/controller/RoutineController.java), [루틴 서비스](../../backend/src/main/java/com/align/domain/routine/service/RoutineService.java) |
 | 루틴 회차 | `PATCH /api/occurrences/{id}`로 이번만 수정하고 `PATCH /api/occurrences/{id}/status`로 시작·완료·건너뛰기·되돌리기를 처리한다. `POST /api/occurrences/{id}/apply-forward`는 회차·루틴 버전과 새 규칙을 받는다. 기준일은 서버가 회차의 `originalPlanDate`에서 읽는다. |
@@ -102,7 +103,9 @@
 - 일정 생성·편집은 `title, planDate, startsAt, endsAt, autoStart, tagIds`를 사용한다. 일정·회차 상태 변경은 `status, version`, 할 일 완료 변경은 `completed, version`, 태그 생성·이름 변경은 `name`을 사용하며 이름 변경에는 `version`도 필요하다. 단건 일정·회차 편집에서 자동 시작을 다시 선택할 때 `reselectAutoStart`를 보낸다.
 - 루틴 기본 규칙은 `title, weekdays, start, end, autoStart, tagIds`로 정의한다. `weekdays`는 월요일 `MON`부터 일요일 `SUN`까지의 배열이다. `start`와 `end`는 각각 `{time, dayOffset}` 또는 `null`이다. `time`은 24시간제 `HH:mm`, `dayOffset`은 당일 `0` 또는 다음 날 `1`이다. 루틴 생성은 `startsOn`, 루틴 편집은 `effectiveFrom`, 정지·재개·종료는 `effectiveDate`를 사용한다.
 - `이번만` 회차 수정에서는 새 계획 날짜와 시각을 지정할 수 있다. 태그 필드를 생략하면 기존 지정을 유지하고, 빈 배열을 보내면 이 회차의 태그를 모두 비운다.
-- 할 일 배치 요청의 `placementMode`는 `UNDATED`, `DATE_ONLY`, `TIMED`, `LINKED` 중 하나이며 할 일의 `version`이 필수다. `DATE_ONLY`는 `planDate`, `TIMED`는 `planDate`와 `startsAt`, `LINKED`는 하나 이상의 부모 `links: [{id, version}]`를 받는다. 배치를 바꿀 때 제목과 태그도 같은 요청에 보낼 수 있다.
+- 할 일 생성은 `title`과 선택 필드 `planDate`, `startsAt`, `endsAt`, `tagIds`를 받는다. 날짜와 시각이 없으면 `UNDATED`, 날짜만 있으면 `DATE_ONLY`, 날짜와 시작 시각이 있으면 `TIMED`로 생성한다. [생성 요청](../../backend/src/main/java/com/align/domain/task/dto/TaskCreateRequest.java)
+- 할 일 배치 요청의 `placementMode`는 `UNDATED`, `DATE_ONLY`, `TIMED`, `LINKED` 중 하나이며 할 일의 `version`이 필수다. `DATE_ONLY`는 `planDate`, `TIMED`는 `planDate`, `startsAt`과 선택 필드 `endsAt`, `LINKED`는 하나 이상의 부모 `links: [{id, version}]`를 받는다. 배치를 바꿀 때 제목과 태그도 같은 요청에 보낼 수 있다.
+- 할 일의 시작·종료 입력은 `YYYY-MM-DDTHH:mm` 형식이며 각각 계획 날짜 또는 그다음 날이어야 한다. 종료는 시작보다 늦어야 한다. `TIMED` 배치 요청에서 종료를 생략하거나 `null`로 보내면 지운다. 다른 배치로 바꾸면 시각을 비운다.
 - 마지막 유효 연결을 해제해 `DATE_ONLY`로 전환하면 해당 부모의 `planDate`와 `fallbackLink: {id, version}`를 보낸다. 이전 부모가 한 건이면 `fallbackLink`를 생략할 수 있다. 서버는 이전 연결 여부, 유효성, 계획 날짜와 전달된 버전을 확인한다. 계획 날짜 비우기는 `UNDATED`로 명시한다. 새 배치 저장과 기존 연결 정리는 같은 트랜잭션으로 처리한다. [할 일 API](../../backend/src/main/java/com/align/domain/task/controller/TaskController.java), [배치 요청](../../backend/src/main/java/com/align/domain/task/dto/TaskPlacementRequest.java)
 - 저장 전 화면에 표시한 연결 영향을 최신 상세와 버전으로 확인한다. 변경·삭제 요청의 버전은 필수다. 생성은 `201`, 조회와 변경은 `200`, 삭제는 `204`를 사용한다. 변경 응답은 수정한 원본과 버전을 돌려주고 화면은 영향받은 조회 키를 갱신한다.
 - 기존 오류의 `status, message`에 `code`, 버전 충돌에는 가능한 경우 `currentVersion`을, 할 일의 부모 충돌에는 `parentId`를 포함한다. 잘못된 시각·배치·날짜는 `400`, 없는 대상은 `404`, 저장 버전 불일치 또는 변경된 부모로 연결할 수 없으면 `409`를 사용한다.
@@ -110,7 +113,7 @@
 
 ## 확정 DB 설계
 
-MySQL 8과 Flyway를 사용한다. [V1 스키마](../../backend/src/main/resources/db/migration/V1__create_schedule_event.sql), [V2 스키마](../../backend/src/main/resources/db/migration/V2__extend_align_schedule_schema.sql) 기존 `schedule_event`를 확장해 단건 일정과 반복 회차의 개별 ID를 발급한다. 시각을 지정한 할 일의 원본은 `task`에 둔다. 오늘과 주간의 조회는 두 테이블을 항목 종류에 맞춰 합성한다.
+MySQL 8과 Flyway를 사용한다. 기존 `schedule_event`를 확장해 단건 일정과 반복 회차의 개별 ID를 발급한다. 시각을 지정한 할 일의 원본은 `task`에 둔다. 오늘과 주간의 조회는 두 테이블을 항목 종류에 맞춰 합성한다. [V1 스키마](../../backend/src/main/resources/db/migration/V1__create_schedule_event.sql), [V2 스키마](../../backend/src/main/resources/db/migration/V2__extend_align_schedule_schema.sql)
 
 초기 구현은 개인 한 명의 데이터 공간을 사용한다. 사용자별 독립 공간은 별도 요구로 다룬다.
 
@@ -120,7 +123,7 @@ MySQL 8과 Flyway를 사용한다. [V1 스키마](../../backend/src/main/resourc
 | `routine` | `id BIGINT PK`, `starts_on DATE NOT NULL`, `ends_before DATE NULL`, `deleted_at DATETIME(6) NULL`, `version BIGINT`. 종료 날짜부터 기본 발생을 중단한다. V3의 `deleted_at`은 관리 목록에서 삭제한 UTC 시각을 담으며 과거 회차가 참조하는 루틴 행을 보존한다. |
 | `routine_rule` | `id BIGINT PK`, `routine_id BIGINT FK`, `effective_from DATE NOT NULL`, `superseded_at DATETIME(6) NULL`, `title VARCHAR(200)`, `weekdays_mask TINYINT UNSIGNED` 1~127, `start_time/end_time TIME(0) NULL`, `start_day_offset/end_day_offset TINYINT` 0~1, `auto_start BOOLEAN`. `(routine_id, effective_from, id)` 인덱스. 루틴을 잠근 상태에서 동일 기준일의 유효 규칙을 한 건으로 유지한다. 이전 행은 기존 회차 참조를 위해 보존한다. |
 | `routine_pause` | `id BIGINT PK`, `routine_id BIGINT FK`, `paused_from DATE NOT NULL`, `resumed_on DATE NULL`. 기간은 `[paused_from, resumed_on)`. `(routine_id, paused_from, resumed_on)` 인덱스. 기간 중첩과 복수의 열린 정지는 서비스에서 막는다. |
-| `task` | `id BIGINT PK`, `title VARCHAR(200)`, `placement_mode VARCHAR(12)`, `plan_date DATE NULL`, `starts_at DATETIME(6) NULL`, `completed_at DATETIME(6) NULL`, `deleted_at DATETIME(6) NULL`, `version BIGINT`. 날짜 없음·날짜만·직접 시각·연결 모드별 NULL 조합을 검증한다. `(plan_date, starts_at, id)`, `(completed_at, id)` 인덱스를 둔다. |
+| `task` | `id BIGINT PK`, `title VARCHAR(200)`, `placement_mode VARCHAR(12)`, `plan_date DATE NULL`, `starts_at DATETIME(6) NULL`, `ends_at DATETIME(6) NULL`, `completed_at DATETIME(6) NULL`, `deleted_at DATETIME(6) NULL`, `version BIGINT`. 날짜 없음·날짜만·직접 시각·연결 모드별 NULL 조합을 검증한다. V4의 `chk_task_end_time`은 `TIMED`의 종료 시각만 허용하며 날짜 범위, 분 단위 입력과 시작 이후인지 검사한다. `(plan_date, starts_at, id)`, `(completed_at, id)` 인덱스를 둔다. |
 | `task_schedule_link` | `task_id BIGINT FK`, `schedule_event_id BIGINT FK`, 복합 PK `(task_id, schedule_event_id)`, 역방향 인덱스 `(schedule_event_id, task_id)`. 부모의 날짜와 할 일 완료 상태는 각 원본을 조회한다. |
 | `tag` | `id BIGINT PK`, `name VARCHAR(40)`, 비교용 `name_key VARCHAR(128)` 유일 키, `version BIGINT`. 이름에서 양끝 공백을 제거하고 정규화한 동일 이름의 중복을 막는다. |
 | `schedule_event_tag`, `task_tag`, `routine_rule_tag` | 각각 소유 항목과 `tag_id`에 FK를 두고 두 키를 합친 PK와 태그 기준 역방향 인덱스를 둔다. 태그 삭제 시 세 연결 테이블의 해당 행을 정리한다. |
@@ -148,12 +151,16 @@ MySQL 8과 Flyway를 사용한다. [V1 스키마](../../backend/src/main/resourc
 2. 시작 필수와 같은 날짜 종료 제약을 새 행 규칙으로 교체한다. 기존 시각은 서울 로컬 예정 시각과 UTC 완료 시각의 의미를 그대로 사용한다. 실제 시작 시각이 기록되지 않은 기존 진행 건은 NULL로 유지하고, 새 실제 시작 기록이 있는 건 다음에 기존 시간표 순서로 표시한다.
 3. 새 테이블·키·제약을 추가한 뒤 V1만 있는 테스트 DB와 빈 DB 양쪽에서 이행을 검증한다. Nullable 시작 시각이나 자정 횡단 데이터를 저장하기 시작하면 이전 앱 버전을 바로 재배포할 수 있는지 별도로 확인한다.
 
+### 기존 할 일의 V4 이행
+
+V4는 `task.ends_at`을 NULL 허용으로 추가한다. 기존 할 일은 종료 시각을 비운 상태로 이행하므로 시작 시각만 지정한 할 일은 기존 남은 일 기준을 따른다. [V4 이행](../../backend/src/main/resources/db/migration/V4__add_task_end_time.sql)
+
 ### 확정 데이터 처리 정책
 
 | 항목 | 확정 동작 |
 | --- | --- |
 | 데이터 소유 범위 | 개인 한 명의 데이터 공간을 사용한다. |
-| 직접 시각을 지정한 할 일의 상태와 집계 | 할 일 원본의 완료·되돌리기를 제공한다. 완료한 시각 지정 할 일은 오늘 시간표와 주간에 포함한다. 날짜만 지정한 완료 할 일은 할 일의 `완료 보기`에서 확인한다. |
+| 직접 시각을 지정한 할 일의 상태와 집계 | 할 일 원본의 완료·되돌리기를 제공한다. 완료한 시각 지정 할 일은 오늘 시간표와 주간에 포함한다. 날짜만 지정한 완료 할 일은 할 일의 `완료 보기`에서 확인한다. [남은 일의 시각 기준](prototype-design.md#남은-일에-포함하는-기준) |
 | 연결 부모가 사라지거나 복원될 때 | 마지막 유효 연결이 없어지면 해당 부모의 계획 날짜와 할 일의 완료 상태를 보존한다. 건너뜀을 되돌린 부모에 할 일을 붙이려면 연결을 다시 선택한다. |
 | 루틴 규칙·정지·종료가 미래 연결에 미치는 영향 | 제외된 미래 기본 회차의 ID를 보존한다. 연결된 할 일은 유효한 다른 연결을 유지하고, 마지막 연결이 사라진 미완료 할 일은 마지막 부모 날짜의 시간 미정으로 돌아간다. 진행 중·완료·건너뜀과 개별 예외를 보존한다. 원래 계획 날짜를 적용 기준으로 삼는다. 과거 회차를 일괄 수정하려는 사용자는 루틴 화면에서 오늘 이후에 적용하도록 안내한다. |
 | 태그를 직접 바꾸지 않은 미래 개별 예외 | 이번만 바꾼 날짜·시각·제목은 그대로 두고 루틴 태그만 새 기본값을 따른다. 태그를 직접 바꾸거나 비운 회차의 태그는 자신이 선택한 값을 유지한다. |
@@ -192,3 +199,8 @@ MySQL 8과 Flyway를 사용한다. [V1 스키마](../../backend/src/main/resourc
 검수 과정에서 날짜·할 일 상세 주소의 직접 접근 처리, 좁은 화면의 메뉴 버튼과 드로어 포커스, React 타입 검사 오류를 수정했다. [오늘 화면](../../frontend/src/views/Home.tsx), [할 일 화면](../../frontend/src/views/tasks/Tasks.tsx), [모바일 메뉴](../../frontend/src/components/template/MobileNav.tsx)
 
 남은 확인 범위는 모바일 실기기에서 날짜·시각 입력과 폼 저장·취소, 네이티브 키보드가 열린 상태의 버튼 접근, 기존 로컬 DB에 대한 적용이다.
+
+### 빈 구간 추가와 할 일 종료 시각 검수
+
+- 할 일·캘린더의 회귀 테스트에서 날짜·시각·태그를 포함한 생성, 자정 이후 시각, 종료 시각 제거, 남은 일의 종료 기준과 주간 응답을 확인했다. 격리 MySQL 8.0에서는 V1~V3 적용 후 네 가지 배치 모드의 행을 생성하고 V4를 적용해 기존 행의 종료 시각이 모두 NULL인 것을 확인했다. 정상 종료의 추가와 제거 및 잘못된 종료 시각의 DB 거부도 확인했다. [할 일 테스트](../../backend/src/test/java/com/align/domain/task/controller/TaskControllerTest.java), [캘린더 테스트](../../backend/src/test/java/com/align/domain/calendar/service/CalendarQueryServiceTest.java)
+- 격리 MySQL에 연결된 Chrome PC 1440px와 WebKit iPhone 16 에뮬레이션 393px에서 빈 구간 메뉴로 할 일과 반복 루틴을 추가했다. 날짜·시작 시각을 확인하고 저장한 뒤 새로고침했다. 할 일의 종료 시각 지정·제거, 빈 구간 재계산, 목록·원형 보기에서의 조작을 확인했다. PC에서 주간 카드의 할 일 시각 범위와 다음 날 빈 구간의 시작 시각, 키보드 조작과 취소 후 포커스 복귀도 검증했다. 백엔드 테스트 71개와 프런트 TypeScript·ESLint·빌드가 통과했다. [제품 검수 기준](prototype-design.md#제품-검수-기준)

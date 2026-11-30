@@ -13,6 +13,7 @@ public record TaskPlacementRequest(
     @NotNull(message = "할 일 배치를 선택하세요.") TaskPlacementMode placementMode,
     String planDate,
     String startsAt,
+    String endsAt,
     @NotNull(message = "할 일 버전이 필요합니다.")
     @PositiveOrZero(message = "할 일 버전은 0 이상이어야 합니다.")
     Long version,

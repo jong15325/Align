@@ -78,7 +78,7 @@ class CalendarQueryServiceTest {
         when(tasks.findIndependentOnPlanDates(monday, sunday)).thenReturn(List.of(
             task("1", SEOUL_TODAY, null, null),
             task("11", SEOUL_TODAY, sameStart, null),
-            task("2", SEOUL_TODAY, sameStart, NOW),
+            task("2", SEOUL_TODAY, sameStart, sameStart.plusHours(1), NOW),
             task("3", sunday, null, null)
         ));
 
@@ -101,6 +101,7 @@ class CalendarQueryServiceTest {
             .containsExactly(tuple("SCHEDULE", "2", SCHEDULED), tuple("ROUTINE_OCCURRENCE", "11", SCHEDULED),
                 tuple("TASK", "2", COMPLETED));
         assertThat(friday.items().getLast().completedAt()).isEqualTo(NOW);
+        assertThat(friday.items().getLast().endsAt()).isEqualTo(sameStart.plusHours(1));
 
         CalendarWeekResponse.Day lastDay = week.days().getLast();
         assertThat(lastDay.timelineCount()).isEqualTo(1);
@@ -159,6 +160,27 @@ class CalendarQueryServiceTest {
     }
 
     @Test
+    void timedTasksWithAnEndBecomeRemainingAtTheirActualEnd() {
+        LocalDateTime nowLocal = SEOUL_TODAY.atTime(1, 30);
+        TaskResponse ongoing = task("1", SEOUL_TODAY, nowLocal.minusMinutes(30), nowLocal.plusMinutes(1), null);
+        TaskResponse ended = task("2", SEOUL_TODAY, nowLocal.minusMinutes(20), nowLocal, null);
+        TaskResponse completed = task("3", SEOUL_TODAY, nowLocal.minusMinutes(10), nowLocal, NOW);
+        TaskResponse startOnly = task("4", SEOUL_TODAY, nowLocal, null);
+        when(schedules.findToday(SEOUL_TODAY, NOW))
+            .thenReturn(new TodaySchedule(SEOUL_TODAY, NOW, List.of(), List.of(), null, null));
+        when(tasks.findIndependentOnPlanDates(YESTERDAY, SEOUL_TODAY))
+            .thenReturn(List.of(ongoing, ended, completed, startOnly));
+
+        CalendarTodayResponse response = service().findToday(SEOUL_TODAY);
+
+        assertThat(response.timeline()).containsExactly(new CalendarTodayResponse.TaskItem(ongoing),
+            new CalendarTodayResponse.TaskItem(ended), new CalendarTodayResponse.TaskItem(completed),
+            new CalendarTodayResponse.TaskItem(startOnly));
+        assertThat(response.remaining()).containsExactly(new CalendarTodayResponse.TaskItem(ended),
+            new CalendarTodayResponse.TaskItem(startOnly));
+    }
+
+    @Test
     void anotherPlanDateKeepsTheTimedTaskAndOmitsTodaySummary() {
         TaskResponse carryover = task("1", YESTERDAY, SEOUL_TODAY.atTime(2, 0), null);
         ScheduleEvent untimedRoutine = schedule(4L, YESTERDAY, null);
@@ -191,7 +213,12 @@ class CalendarQueryServiceTest {
     }
 
     private static TaskResponse task(String id, LocalDate planDate, LocalDateTime startsAt, Instant completedAt) {
+        return task(id, planDate, startsAt, null, completedAt);
+    }
+
+    private static TaskResponse task(String id, LocalDate planDate, LocalDateTime startsAt, LocalDateTime endsAt,
+                                     Instant completedAt) {
         return new TaskResponse("TASK", id, "할 일 " + id, startsAt == null ? DATE_ONLY : TIMED,
-            planDate, startsAt, completedAt, planDate, List.of(), List.of(), 0);
+            planDate, startsAt, endsAt, completedAt, planDate, List.of(), List.of(), 0);
     }
 }

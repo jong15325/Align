@@ -38,6 +38,9 @@ public class Task {
     @Column(name = "starts_at")
     private LocalDateTime startsAt;
 
+    @Column(name = "ends_at")
+    private LocalDateTime endsAt;
+
     @Column(name = "completed_at")
     private LocalDateTime completedAtUtc;
 
@@ -60,10 +63,11 @@ public class Task {
         this.title = title;
     }
 
-    public void place(TaskPlacementMode placementMode, LocalDate planDate, LocalDateTime startsAt) {
+    public void place(TaskPlacementMode placementMode, LocalDate planDate, LocalDateTime startsAt, LocalDateTime endsAt) {
         this.placementMode = placementMode;
         this.planDate = planDate;
         this.startsAt = startsAt;
+        this.endsAt = endsAt;
     }
 
     public void changeCompletion(boolean completed, LocalDateTime nowUtc) {
@@ -96,6 +100,10 @@ public class Task {
 
     public LocalDateTime getStartsAt() {
         return startsAt;
+    }
+
+    public LocalDateTime getEndsAt() {
+        return endsAt;
     }
 
     public LocalDateTime getCompletedAtUtc() {

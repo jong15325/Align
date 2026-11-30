@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import useSWR, { useSWRConfig } from 'swr'
 import {
     createSchedule,
@@ -39,7 +39,13 @@ const useDaySchedules = (date: string) => {
     const { mutate } = useSWRConfig()
     const query = useSWR(todayKey(date), getToday, { refreshInterval: 5000 })
 
-    const refreshDays = () => mutate(isTaskRelatedKey)
+    const refreshDays = useCallback(async () => {
+        await mutate(isTaskRelatedKey)
+    }, [mutate])
+
+    const refreshRoutines = useCallback(async () => {
+        await mutate(isRoutineRelatedKey)
+    }, [mutate])
 
     const save = async <Result>(
         entry: Pick<DayItem, 'kind' | 'id'> | undefined,
@@ -126,6 +132,8 @@ const useDaySchedules = (date: string) => {
 
     return {
         ...query,
+        refreshDays,
+        refreshRoutines,
         add: (draft: NewSchedule) =>
             save(undefined, () => createSchedule(draft)),
         edit: (
@@ -158,7 +166,7 @@ const useDaySchedules = (date: string) => {
                         version: entry.version,
                         routineVersion,
                     }),
-                () => mutate(isRoutineRelatedKey),
+                refreshRoutines,
             ),
         remove: (entry: Schedule) => save(entry, () => deleteSchedule(entry)),
         changeStatus,
