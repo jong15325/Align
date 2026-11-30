@@ -94,11 +94,7 @@ class TaskControllerTest {
 
     @Test
     void quickAddCreatesAnUndatedTaskWithTheExactResponseShape() throws Exception {
-        when(repository.saveAndFlush(any(Task.class))).thenAnswer(invocation -> {
-            Task task = invocation.getArgument(0);
-            ReflectionTestUtils.setField(task, "id", 9L);
-            return task;
-        });
+        stubTaskCreation();
 
         mvc.perform(post("/api/tasks").contentType(APPLICATION_JSON).content("""
                 {"title":"  장보기  "}
@@ -106,14 +102,70 @@ class TaskControllerTest {
             .andExpect(status().isCreated())
             .andExpect(content().json("""
                 {"kind":"TASK","id":"9","title":"장보기","placementMode":"UNDATED","planDate":null,
-                 "startsAt":null,"completedAt":null,"displayPlanDate":null,"links":[],"tags":[],"version":0}
+                 "startsAt":null,"endsAt":null,"completedAt":null,"displayPlanDate":null,"links":[],"tags":[],"version":0}
                 """, JsonCompareMode.STRICT));
+    }
+
+    @Test
+    void createCanSaveATimedTaskAcrossMidnightWithItsTags() throws Exception {
+        stubTaskCreation();
+        when(tags.findTaskTags(List.of(9L))).thenReturn(Map.of(9L, List.of(new TagResponse("17", "업무", 1L))));
+
+        mvc.perform(post("/api/tasks").contentType(APPLICATION_JSON).content("""
+                {"title":"당직 정리","planDate":"2026-12-31","startsAt":"2026-12-31T23:30",
+                 "endsAt":"2027-01-01T01:30","tagIds":["17"]}
+                """))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.placementMode").value("TIMED"))
+            .andExpect(jsonPath("$.planDate").value("2026-12-31"))
+            .andExpect(jsonPath("$.startsAt").value("2026-12-31T23:30"))
+            .andExpect(jsonPath("$.endsAt").value("2027-01-01T01:30"))
+            .andExpect(jsonPath("$.tags[0].id").value("17"));
+
+        var order = inOrder(repository, tags);
+        order.verify(repository).saveAndFlush(any(Task.class));
+        order.verify(tags).replaceTaskTags(9L, List.of(17L));
+    }
+
+    @Test
+    void createWithOnlyAPlanDateSavesADateOnlyTask() throws Exception {
+        stubTaskCreation();
+
+        mvc.perform(post("/api/tasks").contentType(APPLICATION_JSON).content("""
+                {"title":"장보기","planDate":"2026-12-31"}
+                """))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.placementMode").value("DATE_ONLY"))
+            .andExpect(jsonPath("$.planDate").value("2026-12-31"))
+            .andExpect(jsonPath("$.startsAt").value(nullValue()))
+            .andExpect(jsonPath("$.endsAt").value(nullValue()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        """
+        {"title":"장보기","planDate":"2026-12-31","endsAt":"2026-12-31T22:00"}
+        """,
+        """
+        {"title":"장보기","startsAt":"2026-12-31T21:00","endsAt":"2026-12-31T22:00"}
+        """,
+        """
+        {"title":"장보기","planDate":"2026-12-31","startsAt":"2026-12-31T21:00","endsAt":"2026-12-31T20:00"}
+        """
+    })
+    void invalidCreatePlacementDoesNotSaveAnyTask(String request) throws Exception {
+        mvc.perform(post("/api/tasks").contentType(APPLICATION_JSON).content(request))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+
+        verify(repository, never()).saveAndFlush(any(Task.class));
     }
 
     @Test
     void defaultAndCompletedListsUseSeparateQueries() throws Exception {
         Task incomplete = task(9L, 0L);
         Task completed = task(10L, 1L);
+        completed.place(TIMED, PLAN_DATE, PLAN_DATE.atTime(8, 0), PLAN_DATE.atTime(9, 0));
         completed.changeCompletion(true, PLAN_DATE.atStartOfDay());
         when(queries.findByCompletion(false, null)).thenReturn(List.of(incomplete));
         when(queries.findByCompletion(true, null)).thenReturn(List.of(completed));
@@ -126,7 +178,8 @@ class TaskControllerTest {
             .andExpect(jsonPath("$[0].id").value("9"));
         mvc.perform(get("/api/tasks").param("completed", "true"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$[0].id").value("10"));
+            .andExpect(jsonPath("$[0].id").value("10"))
+            .andExpect(jsonPath("$[0].endsAt").value("2026-12-31T09:00"));
         mvc.perform(get("/api/tasks").param("completed", "1"))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.status").value(400))
@@ -142,13 +195,14 @@ class TaskControllerTest {
 
         mvc.perform(put("/api/tasks/9/placement").contentType(APPLICATION_JSON).content("""
                 {"placementMode":"TIMED","planDate":"2026-12-31","startsAt":"2027-01-01T01:30",
-                 "title":"  당직 정리  ","version":2}
+                 "endsAt":"2027-01-01T02:00","title":"  당직 정리  ","version":2}
                 """))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.title").value("당직 정리"))
             .andExpect(jsonPath("$.planDate").value("2026-12-31"))
             .andExpect(jsonPath("$.displayPlanDate").value("2026-12-31"))
             .andExpect(jsonPath("$.startsAt").value("2027-01-01T01:30"))
+            .andExpect(jsonPath("$.endsAt").value("2027-01-01T02:00"))
             .andExpect(jsonPath("$.completedAt").value("2026-12-31T10:00:00Z"));
 
         mvc.perform(put("/api/tasks/9/placement").contentType(APPLICATION_JSON).content("""
@@ -158,13 +212,14 @@ class TaskControllerTest {
             .andExpect(jsonPath("$.title").value("당직 정리"))
             .andExpect(jsonPath("$.placementMode").value("DATE_ONLY"))
             .andExpect(jsonPath("$.startsAt").value(nullValue()))
+            .andExpect(jsonPath("$.endsAt").value(nullValue()))
             .andExpect(jsonPath("$.completedAt").value("2026-12-31T10:00:00Z"));
     }
 
     @Test
     void repeatedCompletionRetainsTheFirstCompletionAndUndoKeepsPlacement() throws Exception {
         Task task = task(9L, 2L);
-        task.place(TIMED, PLAN_DATE, PLAN_DATE.atTime(20, 0));
+        task.place(TIMED, PLAN_DATE, PLAN_DATE.atTime(20, 0), null);
         when(repository.findActiveForUpdate(9L)).thenReturn(Optional.of(task));
         when(clock.instant()).thenReturn(Instant.parse("2026-12-31T11:00:00.123456789Z"),
             Instant.parse("2026-12-31T12:00:00Z"));
@@ -189,7 +244,7 @@ class TaskControllerTest {
     @Test
     void titleEditAndDetailKeepTheSamePlacementAndCompletion() throws Exception {
         Task task = task(9L, 2L);
-        task.place(TIMED, PLAN_DATE, PLAN_DATE.atTime(20, 0));
+        task.place(TIMED, PLAN_DATE, PLAN_DATE.atTime(20, 0), PLAN_DATE.atTime(21, 0));
         task.changeCompletion(true, PLAN_DATE.atTime(12, 0));
         when(repository.findActiveForUpdate(9L)).thenReturn(Optional.of(task));
         when(repository.findByIdAndDeletedAtUtcIsNull(9L)).thenReturn(Optional.of(task));
@@ -202,13 +257,14 @@ class TaskControllerTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.title").value("새 제목"))
             .andExpect(jsonPath("$.startsAt").value("2026-12-31T20:00"))
+            .andExpect(jsonPath("$.endsAt").value("2026-12-31T21:00"))
             .andExpect(jsonPath("$.completedAt").value("2026-12-31T12:00:00Z"));
     }
 
     @Test
     void linkedPlacementLocksRoutinesParentsAndTaskBeforeRecheckingAndSaving() throws Exception {
         Task task = task(9L, 2L);
-        task.place(TIMED, PLAN_DATE, PLAN_DATE.atTime(9, 30));
+        task.place(TIMED, PLAN_DATE, PLAN_DATE.atTime(9, 30), PLAN_DATE.atTime(10, 0));
         ScheduleEvent earlier = parent(11L, 30L, PLAN_DATE, 3L);
         ScheduleEvent later = parent(12L, 20L, PLAN_DATE.plusDays(1), 4L);
         when(schedules.findRoutineIdOfOccurrence(11L)).thenReturn(Optional.of(30L));
@@ -229,6 +285,7 @@ class TaskControllerTest {
             .andExpect(jsonPath("$.placementMode").value("LINKED"))
             .andExpect(jsonPath("$.planDate").value(nullValue()))
             .andExpect(jsonPath("$.startsAt").value(nullValue()))
+            .andExpect(jsonPath("$.endsAt").value(nullValue()))
             .andExpect(jsonPath("$.displayPlanDate").value("2026-12-31"))
             .andExpect(jsonPath("$.links[1].kind").value("ROUTINE_OCCURRENCE"))
             .andExpect(jsonPath("$.tags[0].id").value("17"));
@@ -279,7 +336,7 @@ class TaskControllerTest {
     @Test
     void linkReplacementRejectsAChangedLinkSetAfterTaskLock() throws Exception {
         Task task = task(9L, 2L);
-        task.place(LINKED, null, null);
+        task.place(LINKED, null, null, null);
         when(links.findParentIds(9L)).thenReturn(List.of(11L)).thenReturn(List.of(12L));
         when(repository.findActiveForUpdate(9L)).thenReturn(Optional.of(task));
 
@@ -295,7 +352,7 @@ class TaskControllerTest {
     @Test
     void sharedCompletionKeepsParentsIndependentAndUsesTheLatestDateWhenNoneAreUpcoming() throws Exception {
         Task task = task(9L, 2L);
-        task.place(LINKED, null, null);
+        task.place(LINKED, null, null, null);
         ScheduleEvent earlier = parent(11L, null, PLAN_DATE, 3L);
         ScheduleEvent later = parent(12L, 20L, PLAN_DATE.plusDays(1), 4L);
         later.changeStatus(ScheduleStatus.COMPLETED, PLAN_DATE.atTime(8, 0), false);
@@ -320,7 +377,7 @@ class TaskControllerTest {
     @Test
     void unlinkingLastParentKeepsCompletionAndUsesThatParentsPlanDate() throws Exception {
         Task task = task(9L, 2L);
-        task.place(LINKED, null, null);
+        task.place(LINKED, null, null, null);
         task.changeCompletion(true, PLAN_DATE.atTime(10, 0));
         ScheduleEvent parent = parent(12L, null, PLAN_DATE, 4L);
         when(schedules.findForUpdate(12L)).thenReturn(Optional.of(parent));
@@ -344,7 +401,7 @@ class TaskControllerTest {
     @Test
     void multipleLinkFallbackRejectsTheSelectedParentAfterItMovesEvenIfAnotherParentKeepsTheDate() throws Exception {
         Task task = task(9L, 2L);
-        task.place(LINKED, null, null);
+        task.place(LINKED, null, null, null);
         ScheduleEvent unchanged = parent(11L, null, PLAN_DATE, 3L);
         ScheduleEvent moved = parent(12L, null, PLAN_DATE, 4L);
         moved.edit(moved.getTitle(), PLAN_DATE.plusDays(1), PLAN_DATE.plusDays(1).atTime(10, 0), null, false, false);
@@ -390,10 +447,10 @@ class TaskControllerTest {
         ScheduleEvent earlier = parent(11L, null, PLAN_DATE, 3L);
         ScheduleEvent later = parent(12L, 20L, PLAN_DATE.plusDays(1), 4L);
         Task completed = task(9L, 2L);
-        completed.place(LINKED, null, null);
+        completed.place(LINKED, null, null, null);
         completed.changeCompletion(true, PLAN_DATE.atTime(10, 0));
         Task active = task(10L, 3L);
-        active.place(LINKED, null, null);
+        active.place(LINKED, null, null, null);
         when(links.findTaskIds(any())).thenReturn(List.of(9L, 10L));
         when(repository.findActiveForUpdate(9L)).thenReturn(Optional.of(completed));
         when(repository.findActiveForUpdate(10L)).thenReturn(Optional.of(active));
@@ -414,7 +471,7 @@ class TaskControllerTest {
     @Test
     void taskDeleteRequiresVersionAndUnlinksAllParents() throws Exception {
         Task task = task(9L, 2L);
-        task.place(LINKED, null, null);
+        task.place(LINKED, null, null, null);
         ScheduleEvent parent = parent(12L, null, PLAN_DATE, 4L);
         when(schedules.findForUpdate(12L)).thenReturn(Optional.of(parent));
         when(links.findParentIds(9L)).thenReturn(List.of(12L));
@@ -433,6 +490,21 @@ class TaskControllerTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
+        """
+        {"placementMode":"DATE_ONLY","version":2,"planDate":"2026-12-31","endsAt":"2026-12-31T22:00"}
+        """,
+        """
+        {"placementMode":"TIMED","version":2,"planDate":"2026-12-31","startsAt":"2027-01-01T01:30",
+         "endsAt":"2027-01-01T01:30"}
+        """,
+        """
+        {"placementMode":"TIMED","version":2,"planDate":"2026-12-31","startsAt":"2027-01-01T01:30",
+         "endsAt":"2027-01-02T01:31"}
+        """,
+        """
+        {"placementMode":"TIMED","version":2,"planDate":"2026-12-31","startsAt":"2027-01-01T01:30",
+         "endsAt":"2027-01-01T01:31:00"}
+        """,
         "{\"placementMode\":\"UNDATED\",\"planDate\":\"2026-12-31\",\"version\":2}",
         "{\"placementMode\":\"DATE_ONLY\",\"planDate\":\"2026-12-31\",\"startsAt\":\"2026-12-31T20:00\",\"version\":2}",
         "{\"placementMode\":\"TIMED\",\"startsAt\":\"2027-01-01T01:30\",\"version\":2}",
@@ -483,6 +555,14 @@ class TaskControllerTest {
         ReflectionTestUtils.setField(task, "id", id);
         ReflectionTestUtils.setField(task, "version", version);
         return task;
+    }
+
+    private void stubTaskCreation() {
+        when(repository.saveAndFlush(any(Task.class))).thenAnswer(invocation -> {
+            Task task = invocation.getArgument(0);
+            ReflectionTestUtils.setField(task, "id", 9L);
+            return task;
+        });
     }
 
     private static ScheduleEvent parent(long id, Long routineId, LocalDate date, long version) {

@@ -61,7 +61,9 @@ public class TaskController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public TaskResponse create(@RequestBody TaskCreateRequest request) {
-        return service.create(text(request.title(), "할 일 제목"));
+        return service.create(text(request.title(), "할 일 제목"), date(request.planDate(), "계획 날짜"),
+            strictMinuteDateTime(request.startsAt(), "시작 시각"), strictMinuteDateTime(request.endsAt(), "종료 시각"),
+            TagRequestValues.ids(request.tagIds()));
     }
 
     @PatchMapping("/{id}")
@@ -78,8 +80,8 @@ public class TaskController {
     public TaskResponse changePlacement(@PathVariable("id") long id, @Valid @RequestBody TaskPlacementRequest request) {
         TaskParentRequest fallback = request.fallbackLink();
         return service.changePlacement(id, request.placementMode(), date(request.planDate(), "계획 날짜"),
-            strictMinuteDateTime(request.startsAt(), "시작 시각"), request.version(), text(request.title(), "할 일 제목"),
-            TagRequestValues.ids(request.tagIds()), parentVersions(request.links()),
+            strictMinuteDateTime(request.startsAt(), "시작 시각"), strictMinuteDateTime(request.endsAt(), "종료 시각"),
+            request.version(), text(request.title(), "할 일 제목"), TagRequestValues.ids(request.tagIds()), parentVersions(request.links()),
             fallback == null ? null : new FallbackLink(parentId(fallback), fallback.version()));
     }
 

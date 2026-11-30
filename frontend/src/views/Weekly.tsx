@@ -15,6 +15,7 @@ import { getWeek, weekKey } from '@/services/WeekService'
 import type { WeekDay } from '@/services/WeekService'
 import { scheduleErrorMessage } from './schedule/scheduleErrors'
 import {
+    formatScheduleRange,
     formatScheduleTime,
     isScheduleDate,
     shiftDate,
@@ -135,10 +136,12 @@ const WeekDayCard = ({
                                             className="tabular-nums"
                                             dateTime={item.startsAt}
                                         >
-                                            {formatScheduleTime(
-                                                item.startsAt,
-                                                planDate,
-                                            )}
+                                            {item.kind === 'TASK'
+                                                ? formatScheduleRange(item)
+                                                : formatScheduleTime(
+                                                      item.startsAt,
+                                                      planDate,
+                                                  )}
                                         </time>
                                         <span className="min-w-0 font-semibold text-gray-900 [overflow-wrap:anywhere] dark:text-gray-100">
                                             {item.title}

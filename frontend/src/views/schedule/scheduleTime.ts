@@ -1,8 +1,7 @@
 import type {
-    ScheduledItem,
+    DayItem,
     ScheduleStatus,
     TimedDayItem,
-    TimedTask,
 } from '@/services/ScheduleService'
 
 export const scheduleStatusLabels: Record<ScheduleStatus, string> = {
@@ -80,7 +79,7 @@ export const scheduleTimeSpan = <Item extends TimedDayItem>(
 ) => {
     const origin = calendarTime(`${date}T00:00`)
     const start = (calendarTime(entry.startsAt) - origin) / millisPerMinute
-    const endsAt = entry.kind === 'TASK' ? null : entry.endsAt
+    const { endsAt } = entry
     return {
         entry,
         start,
@@ -93,19 +92,12 @@ export const scheduleTimeSpan = <Item extends TimedDayItem>(
 export const formatScheduleTime = (dateTime: string, planDate: string) =>
     `${dateTime.slice(0, 10) > planDate ? '다음 날 ' : ''}${scheduleTime(dateTime)}`
 
-export const formatPlanMinute = (minute: number, planDate: string) =>
-    formatScheduleTime(
-        new Date(
-            calendarTime(`${planDate}T00:00`) + minute * millisPerMinute,
-        ).toISOString(),
-        planDate,
-    )
-
-export const formatScheduleRange = (entry: ScheduledItem | TimedTask) => {
-    const { planDate, startsAt } = entry
-    if (!startsAt) return '시간 미정'
+export const formatScheduleRange = ({
+    planDate,
+    startsAt,
+    endsAt,
+}: Pick<DayItem, 'planDate' | 'startsAt' | 'endsAt'>) => {
+    if (!startsAt || !planDate) return '시간 미정'
     const start = formatScheduleTime(startsAt, planDate)
-    return entry.kind !== 'TASK' && entry.endsAt
-        ? `${start}–${formatScheduleTime(entry.endsAt, planDate)}`
-        : start
+    return endsAt ? `${start}–${formatScheduleTime(endsAt, planDate)}` : start
 }

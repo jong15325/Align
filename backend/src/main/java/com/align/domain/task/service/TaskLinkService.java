@@ -90,7 +90,7 @@ public class TaskLinkService {
             if (removed.size() == allParentIds.size()) {
                 ScheduleEvent last = removed.stream().map(orderedParents::get)
                     .max(comparing(ScheduleEvent::getPlanDate).thenComparing(ScheduleEvent::getId)).orElseThrow();
-                task.place(TaskPlacementMode.DATE_ONLY, last.getPlanDate(), null);
+                task.place(TaskPlacementMode.DATE_ONLY, last.getPlanDate(), null, null);
             } else {
                 forceIncrement(task);
             }

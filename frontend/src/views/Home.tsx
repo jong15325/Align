@@ -22,6 +22,7 @@ import type {
     TimedDayItem,
 } from '@/services/ScheduleService'
 import CircularTimetable from './CircularTimetable'
+import RoutineDialog from './routines/RoutineDialog'
 import OccurrenceDialog from './schedule/OccurrenceDialog'
 import ScheduleDialog from './schedule/ScheduleCreateDialog'
 import type { ScheduleDialogTarget } from './schedule/ScheduleCreateDialog'
@@ -30,6 +31,7 @@ import type {
     ScheduleActionHandlers,
     ScheduleActionTarget,
 } from './schedule/ScheduleActions'
+import type { GapItemKind } from './schedule/ScheduleGapActions'
 import ScheduleTimeline from './schedule/ScheduleTimeline'
 import TodayTaskActions from './schedule/TodayTaskActions'
 import LinkedTasksPanel from './schedule/LinkedTasksPanel'
@@ -44,10 +46,12 @@ import {
     maxScheduleDate,
     minScheduleDate,
     scheduleStatusLabels,
+    scheduleTime,
     shiftDate,
 } from './schedule/scheduleTime'
 import useDaySchedules from './schedule/useDaySchedules'
 import useSeoulDate from './schedule/useSeoulDate'
+import GapTaskDialog from './tasks/GapTaskDialog'
 import type { MouseEvent } from 'react'
 
 const timelineId = 'today-timeline'
@@ -108,6 +112,7 @@ const EarlierPlan = ({
 type DialogTarget =
     | ScheduleDialogTarget
     | Extract<ScheduleActionTarget, { action: 'occurrence' }>
+    | { action: 'gap'; kind: GapItemKind; date: string; startsAt: string }
 
 const Home = () => {
     const { planDate } = useParams()
@@ -137,6 +142,8 @@ const Home = () => {
         error,
         isValidating,
         mutate,
+        refreshDays,
+        refreshRoutines,
         add,
         edit,
         editOccurrence,
@@ -192,6 +199,15 @@ const Home = () => {
     }
 
     const closeScheduleDialog = () => setDialog(undefined)
+
+    const openGapDialog = (
+        kind: GapItemKind,
+        startsAt: string,
+        triggerId: string,
+    ) => {
+        restoreFocus.current = { triggerId, headingId: timelineId }
+        setDialog({ action: 'gap', kind, date, startsAt })
+    }
 
     const restoreDialogFocus = () => {
         const origin = restoreFocus.current
@@ -358,19 +374,53 @@ const Home = () => {
                     onAfterClose={restoreDialogFocus}
                 />
             )}
-            {dialog && dialog.action !== 'occurrence' && (
-                <ScheduleDialog
-                    target={dialog}
-                    onAdd={saveSchedule}
-                    onEdit={async (entry, draft, reselectAutoStart) => {
-                        await edit(entry, draft, reselectAutoStart)
-                    }}
-                    onDelete={remove}
-                    onMissing={refreshCurrentDay}
+            {dialog?.action === 'gap' && dialog.kind === 'task' && (
+                <GapTaskDialog
+                    planDate={dialog.date}
+                    startsAt={dialog.startsAt}
+                    onSaved={refreshDays}
                     onClose={closeScheduleDialog}
                     onAfterClose={restoreDialogFocus}
                 />
             )}
+            {dialog?.action === 'gap' && dialog.kind === 'routine' && (
+                <RoutineDialog
+                    target={{
+                        action: 'create',
+                        placement: {
+                            planDate: dialog.date,
+                            start: {
+                                time: scheduleTime(dialog.startsAt),
+                                dayOffset:
+                                    dialog.startsAt.slice(0, 10) > dialog.date
+                                        ? 1
+                                        : 0,
+                            },
+                        },
+                    }}
+                    today={today}
+                    onSaved={refreshRoutines}
+                    onDeleted={refreshRoutines}
+                    onRefresh={refreshRoutines}
+                    onClose={closeScheduleDialog}
+                    onAfterClose={restoreDialogFocus}
+                />
+            )}
+            {dialog &&
+                dialog.action !== 'occurrence' &&
+                dialog.action !== 'gap' && (
+                    <ScheduleDialog
+                        target={dialog}
+                        onAdd={saveSchedule}
+                        onEdit={async (entry, draft, reselectAutoStart) => {
+                            await edit(entry, draft, reselectAutoStart)
+                        }}
+                        onDelete={remove}
+                        onMissing={refreshCurrentDay}
+                        onClose={closeScheduleDialog}
+                        onAfterClose={restoreDialogFocus}
+                    />
+                )}
 
             {date === today && (
                 <section aria-labelledby="today-summary">
@@ -600,6 +650,7 @@ const Home = () => {
                                 headingId={timelineId}
                                 onStatusChange={changeStatus}
                                 onOpen={openScheduleDialog}
+                                onGapOpen={openGapDialog}
                                 onTaskCompletion={changeTaskCompletion}
                             />
                         )}
@@ -685,9 +736,8 @@ const Home = () => {
                                                         {entry.startsAt &&
                                                             entry.planDate && (
                                                                 <p className="mt-0.5 tabular-nums">
-                                                                    {formatScheduleTime(
-                                                                        entry.startsAt,
-                                                                        entry.planDate,
+                                                                    {formatScheduleRange(
+                                                                        entry,
                                                                     )}
                                                                 </p>
                                                             )}

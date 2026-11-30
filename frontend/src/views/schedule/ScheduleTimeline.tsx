@@ -6,12 +6,13 @@ import TagList from '@/views/tags/TagList'
 import LinkedTasksPanel from './LinkedTasksPanel'
 import ScheduleActions from './ScheduleActions'
 import type { ScheduleActionHandlers } from './ScheduleActions'
+import ScheduleGapActions from './ScheduleGapActions'
+import type { GapItemKind } from './ScheduleGapActions'
 import TodayTaskActions from './TodayTaskActions'
 import type { TodayTaskCompletion } from './TodayTaskActions'
 import { scheduleStatusBadge } from './scheduleStatusTone'
 import {
     formatPlanDate,
-    formatPlanMinute,
     formatScheduleRange,
     scheduleStatusLabels,
     scheduleTimeSpan,
@@ -23,16 +24,18 @@ const ScheduleTimeline = ({
     headingId,
     onStatusChange,
     onOpen,
+    onGapOpen,
     onTaskCompletion,
 }: ScheduleActionHandlers & {
     schedule: TimedDayItem[]
     pendingIds: ReadonlySet<string>
     headingId: string
+    onGapOpen: (kind: GapItemKind, startsAt: string, triggerId: string) => void
     onTaskCompletion: TodayTaskCompletion
 }) => {
     const rows = schedule.map((entry) => scheduleTimeSpan(entry))
     let lastEnd = 0
-    let hasLastEnd = false
+    let confirmedEnd: string | null = null
 
     return (
         <Timeline className="[&_.timeline-item-content]:min-w-0 [&_.timeline-item-wrapper]:min-w-0">
@@ -44,15 +47,12 @@ const ScheduleTimeline = ({
                         other.start < end &&
                         start < other.end,
                 )
-                const gap =
-                    hasLastEnd && lastEnd < start
-                        ? `${formatPlanMinute(lastEnd, entry.planDate)}–${formatPlanMinute(start, entry.planDate)}`
-                        : undefined
-                if (end >= lastEnd) {
-                    hasLastEnd =
-                        (entry.kind !== 'TASK' && !!entry.endsAt) ||
-                        (hasLastEnd && end === lastEnd)
+                const gapStart = lastEnd < start ? confirmedEnd : null
+                if (end > lastEnd) {
+                    confirmedEnd = entry.endsAt ?? null
                     lastEnd = end
+                } else if (end === lastEnd && entry.endsAt) {
+                    confirmedEnd = entry.endsAt
                 }
 
                 const row = (
@@ -137,16 +137,30 @@ const ScheduleTimeline = ({
                     </Timeline.Item>
                 )
 
-                return gap
-                    ? [
-                          <Timeline.Item key={`gap-${key}`}>
-                              <p className="text-sm tabular-nums">
-                                  {gap} 비어 있음
-                              </p>
-                          </Timeline.Item>,
-                          row,
-                      ]
-                    : [row]
+                if (!gapStart) return [row]
+
+                const range = formatScheduleRange({
+                    planDate: entry.planDate,
+                    startsAt: gapStart,
+                    endsAt: entry.startsAt,
+                })
+                const label = `${range} 비어 있음`
+                return [
+                    <Timeline.Item
+                        key={`gap-${gapStart.slice(0, 16)}-${entry.startsAt.slice(0, 16)}`}
+                    >
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <p className="text-sm tabular-nums">{label}</p>
+                            <ScheduleGapActions
+                                label={label}
+                                onOpen={(kind, triggerId) =>
+                                    onGapOpen(kind, gapStart, triggerId)
+                                }
+                            />
+                        </div>
+                    </Timeline.Item>,
+                    row,
+                ]
             })}
         </Timeline>
     )

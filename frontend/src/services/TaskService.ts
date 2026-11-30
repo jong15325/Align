@@ -10,6 +10,7 @@ export type TaskPlacement = {
     placementMode: TaskPlacementMode
     planDate: string | null
     startsAt: string | null
+    endsAt: string | null
 }
 
 export type TaskParent = {
@@ -36,6 +37,8 @@ export type Task = TaskPlacement & {
 type TaskVersion = Pick<Task, 'id' | 'version'>
 type TaskTitle = Pick<Task, 'title'>
 type TaskPatch = TaskTitle & { tagIds?: string[] }
+type TaskCreate = TaskPatch &
+    Partial<Pick<TaskPlacement, 'planDate' | 'startsAt' | 'endsAt'>>
 type VersionedTaskPatch = TaskPatch & Pick<Task, 'version'>
 type TaskCompletion = { completed: boolean; version: number }
 type TaskPlacementInput = TaskPlacement &
@@ -82,8 +85,8 @@ export const getTaskParent = ({ id, kind }: TaskParent): Promise<TaskParent> =>
 export const getTask = (id: string) =>
     ApiService.fetchDataWithAxios<Task>({ url: taskUrl(id), method: 'get' })
 
-export const createTask = (data: TaskTitle) =>
-    ApiService.fetchDataWithAxios<Task, TaskTitle>({
+export const createTask = (data: TaskCreate) =>
+    ApiService.fetchDataWithAxios<Task, TaskCreate>({
         url: '/tasks',
         method: 'post',
         data,

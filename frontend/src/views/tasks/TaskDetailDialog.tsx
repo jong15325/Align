@@ -15,7 +15,7 @@ import {
     scheduleErrorMessage,
     scheduleErrorStatus,
 } from '../schedule/scheduleErrors'
-import { formatPlanDate, formatScheduleTime } from '../schedule/scheduleTime'
+import { formatPlanDate, formatScheduleRange } from '../schedule/scheduleTime'
 import TagList from '../tags/TagList'
 import TaskDetailFields, {
     taskDetailDeleteId,
@@ -39,13 +39,7 @@ const displayPlacement = (task: Task) => {
     if (task.placementMode === 'LINKED')
         return '기존 일정 ' + task.links.length + '건에 연결'
     if (!task.planDate) return '날짜 미정'
-    return (
-        formatPlanDate(task.planDate) +
-        ' · ' +
-        (task.startsAt
-            ? formatScheduleTime(task.startsAt, task.planDate)
-            : '시간 미정')
-    )
+    return formatPlanDate(task.planDate) + ' · ' + formatScheduleRange(task)
 }
 
 const refreshParent = async (
@@ -205,6 +199,7 @@ const TaskDetailDialog = ({
                     placement.planDate !== task.planDate ||
                     placement.startsAt !==
                         (task.startsAt?.slice(0, 16) ?? null) ||
+                    placement.endsAt !== (task.endsAt?.slice(0, 16) ?? null) ||
                     !sameIds(
                         links.map(({ id }) => id),
                         task.links.map(({ id }) => id),

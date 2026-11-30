@@ -22,7 +22,11 @@ import {
     scheduleErrorMessage,
     scheduleErrorStatus,
 } from '../schedule/scheduleErrors'
-import { formatPlanDate, formatScheduleTime } from '../schedule/scheduleTime'
+import {
+    formatPlanDate,
+    formatScheduleRange,
+    formatScheduleTime,
+} from '../schedule/scheduleTime'
 import TagFilter from '../tags/TagFilter'
 import TagList from '../tags/TagList'
 import TagManagerButton from '../tags/TagManagerButton'
@@ -51,9 +55,7 @@ const placementLabel = (task: Task) => {
         return time + parent.title + '에 연결' + additional
     }
     if (!task.planDate) return ''
-    return task.startsAt
-        ? formatScheduleTime(task.startsAt, task.planDate)
-        : '시간 미정'
+    return formatScheduleRange(task)
 }
 const focusRing =
     'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
