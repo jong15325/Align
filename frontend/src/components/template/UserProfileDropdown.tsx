@@ -1,86 +1,73 @@
+import { useState } from 'react'
 import Avatar from '@/components/ui/Avatar'
 import Dropdown from '@/components/ui/Dropdown'
+import Notification from '@/components/ui/Notification'
+import toast from '@/components/ui/toast'
 import withHeaderItem from '@/utils/hoc/withHeaderItem'
-import { useSessionUser } from '@/store/authStore'
-import { Link } from 'react-router'
 import { PiUserDuotone, PiSignOutDuotone } from 'react-icons/pi'
 import { useAuth } from '@/auth'
-import type { JSX } from 'react'
 
-type DropdownList = {
-    label: string
-    path: string
-    icon: JSX.Element
-}
+const UserProfileDropdown = () => {
+    const { member, signOut } = useAuth()
+    const [pending, setPending] = useState(false)
 
-const dropdownItemList: DropdownList[] = []
+    if (!member) return null
 
-const _UserDropdown = () => {
-    const { avatar, userName, email } = useSessionUser((state) => state.user)
-
-    const { signOut } = useAuth()
-
-    const handleSignOut = () => {
-        signOut()
-    }
-
-    const avatarProps = {
-        ...(avatar ? { src: avatar } : { icon: <PiUserDuotone /> }),
+    const handleSignOut = async () => {
+        setPending(true)
+        try {
+            await signOut()
+        } catch {
+            setPending(false)
+            toast.push(
+                <Notification
+                    type="danger"
+                    title="로그아웃하지 못했습니다. 다시 시도해 주세요."
+                />,
+            )
+        }
     }
 
     return (
         <Dropdown
-            className="flex"
-            toggleClassName="flex items-center"
+            role="button"
+            tabIndex={0}
+            aria-label={member.name + ' 계정 메뉴'}
+            toggleClassName="flex cursor-pointer items-center gap-2 rounded-lg p-1 focus-visible:outline-2 focus-visible:outline-primary"
+            menuClass="max-w-[calc(100vw-2rem)]"
             renderTitle={
-                <div className="cursor-pointer flex items-center">
-                    <Avatar size={32} {...avatarProps} />
-                </div>
+                <>
+                    <Avatar size={32} icon={<PiUserDuotone />} />
+                    <span className="max-w-24 truncate font-semibold sm:max-w-48">
+                        {member.name}
+                    </span>
+                </>
             }
             placement="bottom-end"
         >
             <Dropdown.Item variant="header">
-                <div className="py-2 px-3 flex items-center gap-3">
-                    <Avatar {...avatarProps} />
-                    <div>
-                        <div className="font-bold text-gray-900 dark:text-gray-100">
-                            {userName || 'Anonymous'}
-                        </div>
-                        <div className="text-xs">
-                            {email || 'No email available'}
-                        </div>
+                <div className="px-3 py-2">
+                    <div className="break-all font-semibold heading-text">
+                        {member.name}
                     </div>
+                    <div className="break-all text-sm">{member.loginId}</div>
                 </div>
             </Dropdown.Item>
             <Dropdown.Item variant="divider" />
-            {dropdownItemList.map((item) => (
-                <Dropdown.Item
-                    key={item.label}
-                    eventKey={item.label}
-                    className="px-0"
-                >
-                    <Link className="flex h-full w-full px-2" to={item.path}>
-                        <span className="flex gap-2 items-center w-full">
-                            <span className="text-xl">{item.icon}</span>
-                            <span>{item.label}</span>
-                        </span>
-                    </Link>
-                </Dropdown.Item>
-            ))}
             <Dropdown.Item
-                eventKey="Sign Out"
-                className="gap-2"
+                asElement="button"
+                eventKey="sign-out"
+                disabled={pending}
+                className="w-full gap-2"
                 onClick={handleSignOut}
             >
-                <span className="text-xl">
-                    <PiSignOutDuotone />
-                </span>
-                <span>Sign Out</span>
+                <PiSignOutDuotone aria-hidden="true" className="text-xl" />
+                <span>로그아웃</span>
             </Dropdown.Item>
         </Dropdown>
     )
 }
 
-const UserDropdown = withHeaderItem(_UserDropdown)
+const UserDropdown = withHeaderItem(UserProfileDropdown)
 
 export default UserDropdown

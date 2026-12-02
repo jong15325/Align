@@ -5,9 +5,9 @@ import {
     HiCheck,
     HiChevronLeft,
     HiChevronRight,
-    HiPlus,
 } from 'react-icons/hi'
 import Alert from '@/components/ui/Alert'
+import PageAddButton from '@/components/shared/planner/PageAddButton'
 import PlannerBadge from '@/components/shared/planner/PlannerBadge'
 import PlannerButton from '@/components/shared/planner/PlannerButton'
 import Card from '@/components/ui/Card'
@@ -256,8 +256,11 @@ const Home = () => {
     ]
 
     return (
-        <div className="flex min-w-0 flex-col gap-4 sm:gap-5" lang="ko">
-            <header className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div
+            className="planner-page-add-space flex min-w-0 flex-col gap-4 sm:gap-5"
+            lang="ko"
+        >
+            <header className="flex min-w-0 flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between">
                 <h1
                     ref={dateHeading}
                     tabIndex={-1}
@@ -265,16 +268,16 @@ const Home = () => {
                 >
                     {formatPlanDate(date)}
                 </h1>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 lg:flex lg:flex-wrap">
                     <div
-                        className="flex max-w-full items-center gap-2"
+                        className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 lg:flex lg:max-w-full lg:gap-2"
                         role="group"
                         aria-label="계획 날짜 이동"
                     >
                         <PlannerButton
                             type="button"
                             size="sm"
-                            className={`shrink-0 ${focusClass}`}
+                            className={`shrink-0 max-lg:size-11 ${focusClass}`}
                             tone="info"
                             icon={<HiChevronLeft aria-hidden="true" />}
                             disabled={date === minScheduleDate}
@@ -284,7 +287,7 @@ const Home = () => {
                         <Input
                             type="date"
                             size="sm"
-                            className="w-36 min-w-0 tabular-nums font-semibold"
+                            className="w-full min-w-0 tabular-nums font-semibold max-lg:h-11 max-lg:px-2 max-lg:text-center max-lg:[&::-webkit-date-and-time-value]:w-full max-lg:[&::-webkit-date-and-time-value]:text-center max-lg:[&::-webkit-datetime-edit]:text-center lg:w-36"
                             aria-label="선택 날짜"
                             min={minScheduleDate}
                             max={maxScheduleDate}
@@ -299,7 +302,7 @@ const Home = () => {
                         <PlannerButton
                             type="button"
                             size="sm"
-                            className={`shrink-0 ${focusClass}`}
+                            className={`shrink-0 max-lg:size-11 ${focusClass}`}
                             tone="info"
                             icon={<HiChevronRight aria-hidden="true" />}
                             disabled={date === maxScheduleDate}
@@ -310,7 +313,7 @@ const Home = () => {
                     <PlannerButton
                         type="button"
                         size="sm"
-                        className={focusClass}
+                        className={`max-lg:h-11 max-lg:px-3 ${focusClass}`}
                         tone="info"
                         aria-label="오늘로 돌아가기"
                         onClick={() => {
@@ -320,16 +323,11 @@ const Home = () => {
                     >
                         오늘
                     </PlannerButton>
-                    <PlannerButton
+                    <PageAddButton
                         id="today-add-schedule"
-                        type="button"
                         size="sm"
-                        tone="accent"
-                        variant="solid"
-                        className={focusClass}
-                        icon={<HiPlus aria-hidden="true" />}
-                        aria-label="일정 추가"
-                        aria-haspopup="dialog"
+                        label="일정 추가"
+                        desktopLabel="추가"
                         onClick={() => {
                             restoreFocus.current = {
                                 triggerId: 'today-add-schedule',
@@ -337,14 +335,13 @@ const Home = () => {
                             }
                             setDialog({ action: 'create', date })
                         }}
-                    >
-                        추가
-                    </PlannerButton>
+                    />
                     {weekOrigin && (
                         <PlannerButton
                             type="button"
                             size="sm"
                             tone="info"
+                            className="max-lg:col-span-full max-lg:justify-self-start"
                             onClick={() =>
                                 void navigate(
                                     '/weekly?week=' + weekOrigin.fromWeek,

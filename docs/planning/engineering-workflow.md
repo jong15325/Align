@@ -14,7 +14,7 @@ Align은 개인용 웹이며, 단일 백엔드 애플리케이션과 Ecme 기반
 | DB와 마이그레이션 참고 | MySQL 8.0, Flyway. `backend/docker-compose.local.yml`, `backend/build.gradle` |
 | 레이어 참고 | 기능별로 `controller`, `dto`, `service`, `repository`, `entity`를 두는 `backend/src/main/java/com/finalcall/domain/memo/`. |
 
-Align은 JPA와 QueryDSL을 사용한다. 로컬 개발에는 Compose의 MySQL을 사용한다. 첫 저장 기능의 계약은 [첫 일정 저장과 조회](schedule-data-design.md)에 기록한다. Redis는 기능 요구가 생기고 도입 효과를 확인한 뒤 추가한다. 기기 간 동기화, 로그인 및 배포는 제품 요구에 맞춰 결정한다.
+Align은 JPA와 QueryDSL을 사용한다. 로컬 개발에는 Compose의 MySQL을 사용한다. Spring Security로 로그인 세션과 CSRF 검증을 처리하고 비밀번호는 BCrypt 해시로 저장한다. Redis는 기능 요구가 생기고 도입 효과를 확인한 뒤 추가한다. [첫 일정 저장과 조회](schedule-data-design.md), [인증 API](implementation-design.md#인증)
 
 ## 프런트 스택
 
@@ -39,6 +39,14 @@ Align은 JPA와 QueryDSL을 사용한다. 로컬 개발에는 Compose의 MySQL�
 [Compose 설정](../../compose.yaml)은 `align` 프로젝트의 MySQL 8.0을 `127.0.0.1:13308`에 노출하고, 새 데이터 볼륨을 처음 초기화할 때 `align` 데이터베이스와 `align` 전용 계정을 만든다. DB 포트를 바꾸면 `.env`의 `ALIGN_DB_PORT`와 `ALIGN_DB_URL`을 함께 맞춘다. 위 명령은 `align`의 `mysql` 서비스만 올린다.
 
 IDE에서 백엔드를 띄울 때 실행 구성의 환경 변수 파일로 프로젝트 루트 `.env`를 지정한다. 명령줄의 `bootRun`에는 같은 DB 접속 환경 변수가 실행 프로세스에 제공되어야 한다. 기본 JDBC 주소는 `jdbc:mysql://127.0.0.1:13308/align`이다. 백엔드가 뜨면 `http://127.0.0.1:8082/actuator/health`를 확인할 수 있다. 프런트 개발 서버는 `/api` 요청을 `http://127.0.0.1:8082`로 전달한다. [백엔드 설정](../../backend/src/main/resources/application.yml), [Vite 설정](../../frontend/vite.config.ts)
+
+### 기존 데이터를 회원 계정으로 이전
+
+1. 이전 버전의 백엔드를 종료한다. 빈 DB에서는 기존 소유자 변수 없이 새 백엔드를 시작하면 된다.
+2. 데이터가 있는 DB는 기존 데이터 전체를 받을 회원의 아이디, 이름, 비밀번호를 정한다. 백엔드 IDE 실행 구성 또는 Git이 제외하는 로컬 `.env`에 `ALIGN_LEGACY_OWNER_LOGIN_ID`, `ALIGN_LEGACY_OWNER_NAME`, `ALIGN_LEGACY_OWNER_PASSWORD`를 등록하고 백엔드 프로세스에 전달한다. 입력 형식은 [회원가입과 로그인](prototype-design.md#회원가입과-로그인)을 따른다.
+3. 새 백엔드를 시작한다. 기존 데이터가 있고 소유자 값이 없거나 유효하지 않으면 스키마를 변경하기 전에 시작이 중단된다. Flyway 이행이 끝나면 지정한 계정으로 로그인해 기존 데이터를 확인하고 실행 환경에서 소유자 변수 세 개를 제거한다. [회원 소유권 이행](implementation-design.md#회원-소유권-이행)
+
+HTTPS로 배포할 때는 백엔드 환경에 `ALIGN_SESSION_COOKIE_SECURE=true`를 지정해 보안 세션 쿠키를 사용한다. [백엔드 설정](../../backend/src/main/resources/application.yml)
 
 ## 첫 Git 반영
 

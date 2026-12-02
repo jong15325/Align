@@ -1,6 +1,6 @@
 # Align 구현 상세 설계
 
-오늘·주간·할 일·반복 루틴의 제품 동작은 사용자가 승인한 [목업 및 프로토타입 설계](prototype-design.md)를 따른다. DB 테이블 10개와 데이터 처리 정책 6개가 확정됐다. 이 문서는 승인된 화면과 정책의 구현 계약, DB 구조와 검수 기준을 정의한다. 서버와 프런트의 기존 기술 기준은 [개발 워크플로](engineering-workflow.md)를 따른다.
+회원가입·로그인과 오늘·주간·할 일·반복 루틴의 제품 동작은 사용자가 승인한 [목업 및 프로토타입 설계](prototype-design.md)를 따른다. 이 문서는 승인된 화면과 정책의 구현 계약, DB 구조와 검수 기준을 정의한다. 서버와 프런트의 기존 기술 기준은 [개발 워크플로](engineering-workflow.md)를 따른다.
 
 ## 현재 기준선
 
@@ -8,6 +8,7 @@
 | --- | --- |
 | 화면 | 오늘·주간·할 일·반복 루틴을 실제 저장 API와 연결했다. 오늘은 계획 날짜로 조회하고, 주간은 월요일 날짜로 조회한다. 할 일과 반복 루틴은 태그 한 개로 필터링한다. [프런트 라우트](../../frontend/src/configs/routes.config/routes.config.ts) |
 | 조회와 변경 | 일정과 반복 회차는 같은 계획 날짜 모델을 사용한다. 할 일은 독립 배치 또는 일정과의 연결을 원본 한 건으로 관리하며, 공통 태그를 지정할 수 있다. 변경 요청에는 버전을 보내고 성공 후 관련 SWR 조회를 갱신한다. [달력 조회](../../backend/src/main/java/com/align/domain/calendar/service/CalendarQueryService.java), [할 일 저장](../../backend/src/main/java/com/align/domain/task/service/TaskService.java) |
+| 회원 | Spring Security 세션으로 앱을 보호한다. V5~V7에서 회원 테이블을 추가하고 일정·루틴·할 일·태그와 연결 데이터에 회원 소유권을 적용한다. [인증 API](#인증), [회원 소유권 이행](#회원-소유권-이행) |
 | 저장 | Flyway V2에서 V1의 단건 일정에 계획 날짜를 채우고 반복 루틴, 회차, 할 일, 연결과 태그를 저장할 스키마를 구성한다. V3는 루틴 관리 목록에서 삭제한 시각을 기록하는 `routine.deleted_at`을, V4는 할 일의 선택형 종료 시각 `task.ends_at`을 추가한다. [V2 이행](../../backend/src/main/resources/db/migration/V2__extend_align_schedule_schema.sql), [V3 이행](../../backend/src/main/resources/db/migration/V3__add_routine_deletion_marker.sql), [V4 이행](../../backend/src/main/resources/db/migration/V4__add_task_end_time.sql) |
 | 검수 | 화면 설계는 승인한 목업을 따른다. 실제 DB·API·Chrome에서 수행한 검수와 남은 확인은 [6단계 통합 검수](#6단계-통합-검수)에 기록한다. |
 
@@ -17,6 +18,7 @@
 
 | 화면 | 주소와 상태 |
 | --- | --- |
+| 회원가입과 로그인 | `/sign-up`에서 가입하고 `/sign-in`에서 로그인한다. 계획 화면에 인증이 필요하면 로그인으로 이동하고 로그인 후 앱 안의 원래 주소로 돌아간다. |
 | 오늘 | `/home`은 한국 시간의 오늘을 따라간다. `/home/:planDate`는 주소의 계획 날짜를 연다. 명시한 날짜는 자정 이후에도 유지한다. |
 | 주간 | `/weekly?week=YYYY-MM-DD`의 값은 해당 주 월요일의 한국 달력 날짜다. 값이 없거나 유효하지 않으면 이번 주를 연다. 유효한 주중 날짜는 해당 주의 월요일로 맞춘다. 이전·다음 주는 7일씩 이동하고 `이번 주`는 현재 주로 돌아간다. |
 | 할 일 | `/tasks`에서 미완료 목록을 열고 `completed=true` 쿼리로 `완료 보기`를 유지한다. 태그 필터에 선택된 태그 한 개를 `tag` 쿼리에 둔다. `edit={id}`는 해당 할 일 상세를 바로 열며 닫을 때 주소에서 제거한다. |
@@ -29,7 +31,7 @@
 | 상단과 탐색 | `PageContainer` 안에 화면 제목과 주·날짜 이동을 두고 `Button`과 날짜용 `Input`으로 조작한다. 날짜 카드 전체는 링크로 제공하며 아이콘만 있는 버튼에도 접근 가능한 이름을 붙인다. |
 | 목록과 행 | 요약과 목록 묶음은 `Card`, 오늘의 시각 있는 항목은 `Timeline`, 할 일의 완료는 `Checkbox`, 편집·이동·건너뛰기·삭제의 행 메뉴는 `Dropdown`을 사용한다. |
 | 태그 | 행의 태그 표시는 `Tag`, 할 일·루틴의 한 태그 필터와 상세 폼의 태그 선택은 `Select`를 사용한다. 공통 태그 생성·이름 변경·삭제는 같은 폼 구성과 확인 흐름을 사용한다. |
-| 추가와 편집 | `Dialog` 안에 `Form`과 `FormItem`을 두고 제목은 `Input`, 일정과 루틴의 날짜·시각은 Ecme `Input`에 브라우저의 날짜·시각 입력을 사용한다. 할 일 계획 날짜는 `DatePicker`로 고르고, 직접 시각을 지정할 때는 일정·루틴과 같은 `Input type="time"`을 사용한다. 배치·연결과 반복 범위는 선택 컨트롤로 구성한다. 자정 이후 시각에는 해당 입력이 어느 날짜인지를 표시한다. |
+| 추가와 편집 | [모바일 추가 버튼](prototype-design.md#모바일-추가-버튼)은 화면별 추가 폼을 연다. 편집과 대화상자에서 여는 추가에는 `Dialog`를 사용한다. `Form`과 `FormItem`을 두고 제목은 `Input`, 일정과 루틴의 날짜·시각은 Ecme `Input`에 브라우저의 날짜·시각 입력을 사용한다. 할 일 계획 날짜는 `DatePicker`로 고르고, 직접 시각을 지정할 때는 일정·루틴과 같은 `Input type="time"`을 사용한다. 배치·연결과 반복 범위는 선택 컨트롤로 구성한다. 자정 이후 시각에는 해당 입력이 어느 날짜인지를 표시한다. |
 | 피드백 | 최초 조회에는 `Skeleton`, 사용자 조작의 대기 상태에는 `Button`의 로딩 상태, 화면 단위 오류에는 `Alert`와 다시 시도 동작을 사용한다. 입력 오류는 해당 필드에 표시한다. |
 
 ## 화면별 상세
@@ -50,7 +52,7 @@
 
 ### 할 일
 
-- PC와 모바일에서 빠른 추가, `완료 보기`, 날짜 미정, 날짜 지정 목록을 한 열에 둔다. 날짜 지정 목록은 계획 날짜로 묶고 필요한 경우 한 태그로 필터링한다. 행의 완료·되돌리기·상세를 같은 위치에서 조작한다.
+- PC의 빠른 추가는 목록 위에 표시하고 모바일에서는 `+` 버튼으로 대화상자에 연다. 양쪽에서 제목만 보내 날짜 미정 할 일을 등록한다. `완료 보기`, 날짜 미정, 날짜 지정 목록은 한 열에 둔다. 날짜 지정 목록은 계획 날짜로 묶고 필요한 경우 한 태그로 필터링한다. 행의 완료·되돌리기·상세를 같은 위치에서 조작한다.
 - 기존 시안의 `할 일 상세`를 바탕으로 계획 날짜 지정·변경·비우기와 시간 미정·직접 시각·기존 일정 연결을 제공한다. 상세에서 일정을 여러 날짜에 연결하고 현재 연결을 확인하거나 해제한다. 대표 날짜, 배치 변경 안내와 마지막 유효 연결 해제 후의 위치는 [할 일과 일정 연결](prototype-design.md#할-일과-일정-연결)을 따른다.
 
 ### 반복 루틴
@@ -71,6 +73,18 @@
 오늘 화면은 `GET /api/today?date=YYYY-MM-DD`로 계획 날짜의 일정과 할 일을 조회한다. 기존 `GET /api/schedules?date=YYYY-MM-DD`는 실제 시작 날짜에 속한 단건 일정의 `{date, timeZone, items}` 응답을 제공한다. `POST /api/schedules`에서 계획 날짜를 생략하면 실제 시작 날짜를 계획 날짜로 삼는다. [달력 API](../../backend/src/main/java/com/align/domain/calendar/controller/CalendarController.java), [단건 일정 API](../../backend/src/main/java/com/align/domain/schedule/controller/ScheduleController.java)
 
 계획 날짜는 `2026-11-28` 형식이다. 예정 시작·종료는 `2026-11-29T01:30`처럼 UTC 오프셋을 생략한 서울 현지 날짜·시각으로 표현하며 일부 응답은 초도 포함한다. 실제 시작·완료·서버 현재 시각은 UTC `Instant` 형식이다. 예를 들어 `planDate: "2026-11-28"`과 `startsAt: "2026-11-29T01:30"`을 같이 받으면 28일 화면의 `다음 날 01:30`을 뜻한다. 화면에는 ID를 문자열, 쓰기 충돌 비교용 버전을 숫자로 전달한다.
+
+### 인증
+
+| 요청 | 계약 |
+| --- | --- |
+| `GET /api/auth/csrf` | 변경 요청에 사용할 `{headerName, token}`을 반환한다. |
+| `POST /api/auth/sign-up` | JSON `{loginId, name, password}`로 회원을 등록한다. 성공은 `201`과 `{id, loginId, name}`, 아이디 중복은 `409`다. |
+| `POST /api/auth/sign-in` | 폼 데이터 `loginId`, `password`로 로그인한다. 성공하면 세션 ID를 교체하고 `204`를 반환한다. 실패는 `401`이다. |
+| `GET /api/auth/me` | 세션의 회원 정보를 `{id, loginId, name}`으로 반환한다. |
+| `POST /api/auth/sign-out` | 세션을 종료하고 `204`를 반환한다. |
+
+인증은 `HttpOnly`와 `SameSite=Lax`가 적용된 세션 쿠키를 사용한다. 변경 요청은 CSRF 헤더를 보내며 로그인과 로그아웃 후 토큰을 다시 받는다. 비로그인 상태에서 보호된 API를 조회하면 `401`, CSRF 검증에 실패하면 `403`을 반환한다. 계획 API의 소유자는 세션에서 확인한다. 프런트는 로그인 상태를 다시 확인할 때 이전 세션의 SWR 캐시와 진행 중 요청을 정리한다. [인증 API](../../backend/src/main/java/com/align/domain/member/controller/AuthController.java), [보안 설정](../../backend/src/main/java/com/align/infra/security/SecurityConfiguration.java), [프런트 인증 상태](../../frontend/src/auth/AuthProvider.tsx)
 
 ### 조회
 
@@ -115,18 +129,19 @@
 
 MySQL 8과 Flyway를 사용한다. 기존 `schedule_event`를 확장해 단건 일정과 반복 회차의 개별 ID를 발급한다. 시각을 지정한 할 일의 원본은 `task`에 둔다. 오늘과 주간의 조회는 두 테이블을 항목 종류에 맞춰 합성한다. [V1 스키마](../../backend/src/main/resources/db/migration/V1__create_schedule_event.sql), [V2 스키마](../../backend/src/main/resources/db/migration/V2__extend_align_schedule_schema.sql)
 
-초기 구현은 개인 한 명의 데이터 공간을 사용한다. 사용자별 독립 공간은 별도 요구로 다룬다.
+계획 데이터 테이블 10개는 모두 `member_id NOT NULL`과 `member` 외래 키를 갖는다. 루틴과 규칙·정지·회차, 할 일과 일정 연결, 태그와 연결 대상은 `member_id`가 포함된 복합 외래 키로 같은 회원에 속하도록 제한한다. [V7 소유권 제약](../../backend/src/main/resources/db/migration/V7__enforce_member_ownership.sql)
 
 | 테이블 | 컬럼과 주요 키·제약 |
 | --- | --- |
-| `schedule_event` | 기존 `id BIGINT PK`, `title VARCHAR(200)`, `starts_at/ends_at DATETIME(6)`, `status VARCHAR(16)`, `auto_start BOOLEAN`, `completed_at DATETIME(6)`, `version BIGINT` 유지. `plan_date DATE NOT NULL`, `routine_id BIGINT NULL FK`, `original_plan_date DATE NULL`, `routine_rule_id BIGINT NULL FK`, `is_exception`, `tags_overridden`, `is_suppressed`, `auto_start_held`는 BOOLEAN 기본 FALSE, `started_at_utc`와 `deleted_at`은 NULL 가능 `DATETIME(6)` 추가. 유일 키 `(routine_id, original_plan_date)`. 조회 인덱스 `(plan_date, starts_at, id)`, 진행 중 `(status, started_at_utc, starts_at, id)`, 기존 시작 후보 인덱스 유지. |
+| `member` | `id BIGINT PK`, `login_id VARCHAR(40)` 유일 키, `name VARCHAR(80)`, `password_hash VARCHAR(255)`, `status VARCHAR(16)`, `created_at/updated_at DATETIME(6)`. 아이디는 소문자로 정규화하고 비밀번호는 BCrypt 해시로 저장한다. |
+| `schedule_event` | `id BIGINT PK`, `title VARCHAR(200)`, `starts_at/ends_at DATETIME(6)`, `status VARCHAR(16)`, `auto_start BOOLEAN`, `completed_at DATETIME(6)`, `version BIGINT`, `plan_date DATE NOT NULL`, `routine_id BIGINT NULL FK`, `original_plan_date DATE NULL`, `routine_rule_id BIGINT NULL FK`. `is_exception`, `tags_overridden`, `is_suppressed`, `auto_start_held`는 BOOLEAN 기본 FALSE. `started_at_utc`와 `deleted_at`은 NULL 가능 `DATETIME(6)`. 회차 유일 키는 `(member_id, routine_id, original_plan_date)`다. |
 | `routine` | `id BIGINT PK`, `starts_on DATE NOT NULL`, `ends_before DATE NULL`, `deleted_at DATETIME(6) NULL`, `version BIGINT`. 종료 날짜부터 기본 발생을 중단한다. V3의 `deleted_at`은 관리 목록에서 삭제한 UTC 시각을 담으며 과거 회차가 참조하는 루틴 행을 보존한다. |
-| `routine_rule` | `id BIGINT PK`, `routine_id BIGINT FK`, `effective_from DATE NOT NULL`, `superseded_at DATETIME(6) NULL`, `title VARCHAR(200)`, `weekdays_mask TINYINT UNSIGNED` 1~127, `start_time/end_time TIME(0) NULL`, `start_day_offset/end_day_offset TINYINT` 0~1, `auto_start BOOLEAN`. `(routine_id, effective_from, id)` 인덱스. 루틴을 잠근 상태에서 동일 기준일의 유효 규칙을 한 건으로 유지한다. 이전 행은 기존 회차 참조를 위해 보존한다. |
-| `routine_pause` | `id BIGINT PK`, `routine_id BIGINT FK`, `paused_from DATE NOT NULL`, `resumed_on DATE NULL`. 기간은 `[paused_from, resumed_on)`. `(routine_id, paused_from, resumed_on)` 인덱스. 기간 중첩과 복수의 열린 정지는 서비스에서 막는다. |
-| `task` | `id BIGINT PK`, `title VARCHAR(200)`, `placement_mode VARCHAR(12)`, `plan_date DATE NULL`, `starts_at DATETIME(6) NULL`, `ends_at DATETIME(6) NULL`, `completed_at DATETIME(6) NULL`, `deleted_at DATETIME(6) NULL`, `version BIGINT`. 날짜 없음·날짜만·직접 시각·연결 모드별 NULL 조합을 검증한다. V4의 `chk_task_end_time`은 `TIMED`의 종료 시각만 허용하며 날짜 범위, 분 단위 입력과 시작 이후인지 검사한다. `(plan_date, starts_at, id)`, `(completed_at, id)` 인덱스를 둔다. |
-| `task_schedule_link` | `task_id BIGINT FK`, `schedule_event_id BIGINT FK`, 복합 PK `(task_id, schedule_event_id)`, 역방향 인덱스 `(schedule_event_id, task_id)`. 부모의 날짜와 할 일 완료 상태는 각 원본을 조회한다. |
-| `tag` | `id BIGINT PK`, `name VARCHAR(40)`, 비교용 `name_key VARCHAR(128)` 유일 키, `version BIGINT`. 이름에서 양끝 공백을 제거하고 정규화한 동일 이름의 중복을 막는다. |
-| `schedule_event_tag`, `task_tag`, `routine_rule_tag` | 각각 소유 항목과 `tag_id`에 FK를 두고 두 키를 합친 PK와 태그 기준 역방향 인덱스를 둔다. 태그 삭제 시 세 연결 테이블의 해당 행을 정리한다. |
+| `routine_rule` | `id BIGINT PK`, `routine_id BIGINT FK`, `effective_from DATE NOT NULL`, `superseded_at DATETIME(6) NULL`, `title VARCHAR(200)`, `weekdays_mask TINYINT UNSIGNED` 1~127, `start_time/end_time TIME(0) NULL`, `start_day_offset/end_day_offset TINYINT` 0~1, `auto_start BOOLEAN`. 루틴을 잠근 상태에서 동일 기준일의 유효 규칙을 한 건으로 유지한다. 이전 행은 기존 회차 참조를 위해 보존한다. |
+| `routine_pause` | `id BIGINT PK`, `routine_id BIGINT FK`, `paused_from DATE NOT NULL`, `resumed_on DATE NULL`. 기간은 `[paused_from, resumed_on)`. 기간 중첩과 복수의 열린 정지는 서비스에서 막는다. |
+| `task` | `id BIGINT PK`, `title VARCHAR(200)`, `placement_mode VARCHAR(12)`, `plan_date DATE NULL`, `starts_at DATETIME(6) NULL`, `ends_at DATETIME(6) NULL`, `completed_at DATETIME(6) NULL`, `deleted_at DATETIME(6) NULL`, `version BIGINT`. 날짜 없음·날짜만·직접 시각·연결 모드별 NULL 조합을 검증한다. V4의 `chk_task_end_time`은 `TIMED`의 종료 시각만 허용하며 날짜 범위, 분 단위 입력과 시작 이후인지 검사한다. |
+| `task_schedule_link` | `task_id BIGINT FK`, `schedule_event_id BIGINT FK`, 복합 PK `(task_id, schedule_event_id)`. 부모의 날짜와 할 일 완료 상태는 각 원본을 조회한다. |
+| `tag` | `id BIGINT PK`, `name VARCHAR(40)`, 비교용 `name_key VARCHAR(128)`, `version BIGINT`. 이름에서 양끝 공백을 제거하고 정규화한다. `(member_id, name_key)` 유일 키로 같은 회원 안에서 동일 이름의 중복을 막는다. |
+| `schedule_event_tag`, `task_tag`, `routine_rule_tag` | 각각 소유 항목과 `tag_id`에 FK를 두고 두 키를 합친 PK를 사용한다. 태그 삭제 시 세 연결 테이블의 해당 행을 정리한다. |
 
 단건 일정은 시작 시각이 필요하고, 시간 미정 반복 회차는 `starts_at`과 `ends_at`을 비우고 자동 시작을 끈다. 예정 시각은 분 단위다. 시각이 있는 일정의 실제 날짜는 계획 날짜 또는 그 다음 날이며, 종료는 실제 시작 뒤여야 한다. 루틴 회차는 루틴·원래 계획 날짜·규칙 참조를 함께 저장한다. 단건 일정의 이 세 필드는 비어 있다. 규칙은 해당 루틴 소속이어야 한다. 일정 범위와 할 일 배치 제약은 행 단위 검사를 DB에 두고 다른 행을 참조하는 조합은 서비스 트랜잭션에서 확인한다.
 
@@ -155,11 +170,17 @@ MySQL 8과 Flyway를 사용한다. 기존 `schedule_event`를 확장해 단건 �
 
 V4는 `task.ends_at`을 NULL 허용으로 추가한다. 기존 할 일은 종료 시각을 비운 상태로 이행하므로 시작 시각만 지정한 할 일은 기존 남은 일 기준을 따른다. [V4 이행](../../backend/src/main/resources/db/migration/V4__add_task_end_time.sql)
 
+### 회원 소유권 이행
+
+1. V5는 `member` 테이블과 계획 데이터 10개 테이블에 NULL 허용 `member_id`를 추가한다. [V5 스키마](../../backend/src/main/resources/db/migration/V5__add_member_ownership_columns.sql)
+2. V6는 기존 행이 있으면 백엔드 환경에 명시한 소유자 계정을 만들고 소유자 없는 행 전체를 그 계정에 귀속한다. 앱은 이행에 앞서 기존 데이터와 소유자 설정을 검사한다. 운영 절차는 [기존 데이터 이전](engineering-workflow.md#기존-데이터를-회원-계정으로-이전)을 따른다. [V6 데이터 이행](../../backend/src/main/java/db/migration/V6__backfill_member_ownership.java), [이행 전 검사](../../backend/src/main/java/com/align/infra/migration/AlignFlywayConfig.java)
+3. V7은 `member_id`를 필수로 만들고 회원별 외래 키, 유일 키, 조회 인덱스를 적용한다. [V7 소유권 제약](../../backend/src/main/resources/db/migration/V7__enforce_member_ownership.sql)
+
 ### 확정 데이터 처리 정책
 
 | 항목 | 확정 동작 |
 | --- | --- |
-| 데이터 소유 범위 | 개인 한 명의 데이터 공간을 사용한다. |
+| 데이터 소유 범위 | 회원은 자신의 일정, 반복 루틴, 할 일, 태그와 연결만 조회·변경한다. 새로 가입한 계정은 빈 데이터 공간에서 시작한다. |
 | 직접 시각을 지정한 할 일의 상태와 집계 | 할 일 원본의 완료·되돌리기를 제공한다. 완료한 시각 지정 할 일은 오늘 시간표와 주간에 포함한다. 날짜만 지정한 완료 할 일은 할 일의 `완료 보기`에서 확인한다. [남은 일의 시각 기준](prototype-design.md#남은-일에-포함하는-기준) |
 | 연결 부모가 사라지거나 복원될 때 | 마지막 유효 연결이 없어지면 해당 부모의 계획 날짜와 할 일의 완료 상태를 보존한다. 건너뜀을 되돌린 부모에 할 일을 붙이려면 연결을 다시 선택한다. |
 | 루틴 규칙·정지·종료가 미래 연결에 미치는 영향 | 제외된 미래 기본 회차의 ID를 보존한다. 연결된 할 일은 유효한 다른 연결을 유지하고, 마지막 연결이 사라진 미완료 할 일은 마지막 부모 날짜의 시간 미정으로 돌아간다. 진행 중·완료·건너뜀과 개별 예외를 보존한다. 원래 계획 날짜를 적용 기준으로 삼는다. 과거 회차를 일괄 수정하려는 사용자는 루틴 화면에서 오늘 이후에 적용하도록 안내한다. |
@@ -204,3 +225,10 @@ V4는 `task.ends_at`을 NULL 허용으로 추가한다. 기존 할 일은 종료
 
 - 할 일·캘린더의 회귀 테스트에서 날짜·시각·태그를 포함한 생성, 자정 이후 시각, 종료 시각 제거, 남은 일의 종료 기준과 주간 응답을 확인했다. 격리 MySQL 8.0에서는 V1~V3 적용 후 네 가지 배치 모드의 행을 생성하고 V4를 적용해 기존 행의 종료 시각이 모두 NULL인 것을 확인했다. 정상 종료의 추가와 제거 및 잘못된 종료 시각의 DB 거부도 확인했다. [할 일 테스트](../../backend/src/test/java/com/align/domain/task/controller/TaskControllerTest.java), [캘린더 테스트](../../backend/src/test/java/com/align/domain/calendar/service/CalendarQueryServiceTest.java)
 - 격리 MySQL에 연결된 Chrome PC 1440px와 WebKit iPhone 16 에뮬레이션 393px에서 빈 구간 메뉴로 할 일과 반복 루틴을 추가했다. 날짜·시작 시각을 확인하고 저장한 뒤 새로고침했다. 할 일의 종료 시각 지정·제거, 빈 구간 재계산, 목록·원형 보기에서의 조작을 확인했다. PC에서 주간 카드의 할 일 시각 범위와 다음 날 빈 구간의 시작 시각, 키보드 조작과 취소 후 포커스 복귀도 검증했다. 백엔드 테스트 71개와 프런트 TypeScript·ESLint·빌드가 통과했다. [제품 검수 기준](prototype-design.md#제품-검수-기준)
+
+### 회원 인증과 소유권 검수
+
+- 격리 MySQL 8.0의 빈 DB에서 V1~V7을 적용했다. V4의 계획 데이터 테이블 10개에 기존 행을 넣은 DB에서는 소유자를 지정하지 않았을 때 시작이 중단됐으며, 스키마는 V4에 머물고 회원 테이블은 생성되지 않았다. 소유자를 지정해 다시 시작한 뒤 V7까지 적용했다. 10개 테이블의 기존 ID와 연결이 보존됐고, 해당 계정에서만 기존 데이터가 조회됐다.
+- 격리 DB에 연결한 실제 HTTP API에서 두 회원의 로그인 세션과 CSRF, 목록·달력·태그 조회 범위, 다른 회원의 태그 및 부모 일정 연결 거부를 확인했다. SQL로 다른 회원의 행을 직접 연결할 때도 외래 키가 거부했다. 두 회원의 자동 시작 대상 일정은 각각 전환됐다.
+- 실제 백엔드와 격리 MySQL에 연결한 Chrome PC 1440px와 WebKit iPhone 16 에뮬레이션 393px에서 회원가입, 잘못된 비밀번호 오류, 로그인과 헤더 이름, 할 일 생성과 새로고침, 로그아웃과 계정 전환을 확인했다. 다른 계정에서는 앞서 생성한 할 일이 표시되지 않았다. 320px와 768px에서도 인증 폼은 화면 너비 안에 들어왔다.
+- 백엔드 Gradle 테스트 80개와 프런트 TypeScript 검사, 변경 파일의 ESLint·Prettier 검사, 프로덕션 빌드가 통과했다.

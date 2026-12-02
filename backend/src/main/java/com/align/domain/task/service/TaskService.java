@@ -51,57 +51,58 @@ public class TaskService {
     }
 
     @Transactional(readOnly = true)
-    public List<TaskResponse> findByCompletion(Boolean completed, Long tagId) {
-        return responses(queries.findByCompletion(Boolean.TRUE.equals(completed), tagId));
+    public List<TaskResponse> findByCompletion(long memberId, Boolean completed, Long tagId) {
+        return responses(memberId, queries.findByCompletion(memberId, Boolean.TRUE.equals(completed), tagId));
     }
 
     @Transactional(readOnly = true)
-    public List<TaskResponse> findIndependentOnPlanDates(LocalDate from, LocalDate to) {
-        return responses(queries.findIndependentOnPlanDates(from, to));
+    public List<TaskResponse> findIndependentOnPlanDates(long memberId, LocalDate from, LocalDate to) {
+        return responses(memberId, queries.findIndependentOnPlanDates(memberId, from, to));
     }
 
     @Transactional(readOnly = true)
-    public TaskResponse findById(long id) {
-        return response(repository.findByIdAndDeletedAtUtcIsNull(id).orElseThrow(TaskNotFoundException::new));
+    public TaskResponse findById(long memberId, long id) {
+        Task task = repository.findByMemberIdAndIdAndDeletedAtUtcIsNull(memberId, id).orElseThrow(TaskNotFoundException::new);
+        return response(memberId, task);
     }
 
     @Transactional
-    public TaskResponse create(String title, LocalDate planDate, LocalDateTime startsAt, LocalDateTime endsAt,
+    public TaskResponse create(long memberId, String title, LocalDate planDate, LocalDateTime startsAt, LocalDateTime endsAt,
                                List<Long> tagIds) {
         TaskPlacementMode mode = planDate == null ? TaskPlacementMode.UNDATED : TaskPlacementMode.DATE_ONLY;
         if (startsAt != null || endsAt != null) {
             mode = TaskPlacementMode.TIMED;
         }
         validatePlacement(mode, planDate, startsAt, endsAt, Map.of());
-        Task task = new Task(normalizeTitle(title));
+        Task task = new Task(memberId, normalizeTitle(title));
         task.place(mode, planDate, startsAt, endsAt);
         Task saved = repository.saveAndFlush(task);
         if (tagIds == null || tagIds.isEmpty()) {
             return TaskResponse.from(saved);
         }
-        tags.replaceTaskTags(saved.getId(), tagIds);
-        return response(saved);
+        tags.replaceTaskTags(memberId, saved.getId(), tagIds);
+        return response(memberId, saved);
     }
 
     @Transactional
-    public TaskResponse edit(long id, String title, List<Long> tagIds, long version) {
+    public TaskResponse edit(long memberId, long id, String title, List<Long> tagIds, long version) {
         if (title == null && tagIds == null) {
             throw new TaskValidationException("할 일 제목 또는 태그를 입력하세요.");
         }
-        Task task = findAtVersion(id, version);
+        Task task = findAtVersion(memberId, id, version);
         return editAndRespond(task, title == null ? null : normalizeTitle(title), tagIds, false);
     }
 
     @Transactional
-    public TaskResponse changeCompletion(long id, boolean completed, long version) {
-        Task task = findAtVersion(id, version);
+    public TaskResponse changeCompletion(long memberId, long id, boolean completed, long version) {
+        Task task = findAtVersion(memberId, id, version);
         task.changeCompletion(completed, nowUtc());
         repository.flush();
-        return response(task);
+        return response(memberId, task);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public TaskResponse changePlacement(long id, TaskPlacementMode mode, LocalDate planDate, LocalDateTime startsAt,
+    public TaskResponse changePlacement(long memberId, long id, TaskPlacementMode mode, LocalDate planDate, LocalDateTime startsAt,
                                         LocalDateTime endsAt,
                                         long version, String title, List<Long> tagIds, Map<Long, Long> parentVersions,
                                         FallbackLink fallbackLink) {
@@ -109,9 +110,9 @@ public class TaskService {
         if (fallbackLink != null && mode != TaskPlacementMode.DATE_ONLY) {
             throw new TaskValidationException("시간 미정으로 옮길 때만 마지막 해제 일정을 입력하세요.");
         }
-        List<Long> previous = links.parentIds(id);
-        Map<Long, ScheduleEvent> parents = links.lockParents(previous, parentVersions.keySet());
-        Task task = findAtVersion(id, version);
+        List<Long> previous = links.parentIds(memberId, id);
+        Map<Long, ScheduleEvent> parents = links.lockParents(memberId, previous, parentVersions.keySet());
+        Task task = findAtVersion(memberId, id, version);
         checkLinksUnchanged(task, previous);
         parentVersions.forEach((parentId, parentVersion) -> {
             ScheduleEvent parent = parents.get(parentId);
@@ -123,37 +124,38 @@ public class TaskService {
             validateLastParentDate(planDate, previous, parents, fallbackLink);
         }
         String nextTitle = title == null ? null : normalizeTitle(title);
-        boolean linksChanged = links.replace(id, previous, parentVersions.keySet(), parents);
+        boolean linksChanged = links.replace(memberId, id, previous, parentVersions.keySet(), parents);
         task.place(mode, planDate, startsAt, endsAt);
         return editAndRespond(task, nextTitle, tagIds, linksChanged);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void delete(long id, long version) {
-        List<Long> previous = links.parentIds(id);
-        Map<Long, ScheduleEvent> parents = links.lockParents(previous, List.of());
-        Task task = findAtVersion(id, version);
+    public void delete(long memberId, long id, long version) {
+        List<Long> previous = links.parentIds(memberId, id);
+        Map<Long, ScheduleEvent> parents = links.lockParents(memberId, previous, List.of());
+        Task task = findAtVersion(memberId, id, version);
         checkLinksUnchanged(task, previous);
-        links.replace(id, previous, List.of(), parents);
-        tags.replaceTaskTags(id, List.of());
+        links.replace(memberId, id, previous, List.of(), parents);
+        tags.replaceTaskTags(memberId, id, List.of());
         task.delete(nowUtc());
     }
 
     private TaskResponse editAndRespond(Task task, String title, List<Long> tagIds, boolean linksChanged) {
+        long memberId = task.getMemberId();
         long version = task.getVersion();
         if (title != null) {
             task.rename(title);
         }
-        boolean tagsChanged = tagIds != null && tags.replaceTaskTags(task.getId(), tagIds);
+        boolean tagsChanged = tagIds != null && tags.replaceTaskTags(memberId, task.getId(), tagIds);
         repository.flush();
         if ((linksChanged || tagsChanged) && task.getVersion() == version) {
             entityManager.lock(task, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
         }
-        return response(task);
+        return response(memberId, task);
     }
 
     private void checkLinksUnchanged(Task task, List<Long> previous) {
-        if (!previous.equals(links.parentIds(task.getId()))) {
+        if (!previous.equals(links.parentIds(task.getMemberId(), task.getId()))) {
             throw new TaskVersionConflictException(task.getVersion());
         }
     }
@@ -171,19 +173,19 @@ public class TaskService {
         }
     }
 
-    private TaskResponse response(Task task) {
-        return responses(List.of(task)).getFirst();
+    private TaskResponse response(long memberId, Task task) {
+        return responses(memberId, List.of(task)).getFirst();
     }
 
-    private List<TaskResponse> responses(List<Task> tasks) {
+    private List<TaskResponse> responses(long memberId, List<Task> tasks) {
         if (tasks.isEmpty()) {
             return List.of();
         }
         List<Long> taskIds = tasks.stream().map(Task::getId).toList();
         List<Long> linkedIds = tasks.stream().filter(task -> task.getPlacementMode() == TaskPlacementMode.LINKED)
             .map(Task::getId).toList();
-        Map<Long, List<ScheduleEvent>> parents = linkedIds.isEmpty() ? Map.of() : links.visibleParents(linkedIds);
-        Map<Long, List<TagResponse>> taskTags = tags.findTaskTags(taskIds);
+        Map<Long, List<ScheduleEvent>> parents = linkedIds.isEmpty() ? Map.of() : links.visibleParents(memberId, linkedIds);
+        Map<Long, List<TagResponse>> taskTags = tags.findTaskTags(memberId, taskIds);
         LocalDateTime now = parents.isEmpty() ? null : LocalDateTime.ofInstant(clock.instant(), SEOUL);
         return tasks.stream().map(task -> {
             List<ScheduleEvent> taskParents = parents.getOrDefault(task.getId(), List.of());
@@ -204,8 +206,8 @@ public class TaskService {
         return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS);
     }
 
-    private Task findAtVersion(long id, long version) {
-        Task task = repository.findActiveForUpdate(id).orElseThrow(TaskNotFoundException::new);
+    private Task findAtVersion(long memberId, long id, long version) {
+        Task task = repository.findActiveForUpdate(memberId, id).orElseThrow(TaskNotFoundException::new);
         if (task.getVersion() != version) {
             throw new TaskVersionConflictException(task.getVersion());
         }

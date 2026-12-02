@@ -3,34 +3,33 @@ import endpointConfig from '@/configs/endpoint.config'
 import type {
     SignInCredential,
     SignUpCredential,
+    Member,
     ForgotPassword,
     ResetPassword,
-    SignInResponse,
-    SignUpResponse,
 } from '@/@types/auth'
 
-export async function apiSignIn(data: SignInCredential) {
-    return ApiService.fetchDataWithAxios<SignInResponse>({
-        url: endpointConfig.signIn,
-        method: 'post',
-        data,
-    })
-}
+export const apiGetMember = () =>
+    ApiService.fetchDataWithAxios<Member>({ url: '/auth/me' })
 
-export async function apiSignUp(data: SignUpCredential) {
-    return ApiService.fetchDataWithAxios<SignUpResponse>({
-        url: endpointConfig.signUp,
+export const apiSignIn = (values: SignInCredential) =>
+    ApiService.fetchDataWithAxios<void, URLSearchParams>({
+        url: '/auth/sign-in',
         method: 'post',
-        data,
+        data: new URLSearchParams(values),
     })
-}
 
-export async function apiSignOut() {
-    return ApiService.fetchDataWithAxios({
-        url: endpointConfig.signOut,
+export const apiSignUp = (values: SignUpCredential) =>
+    ApiService.fetchDataWithAxios<Member>({
+        url: '/auth/sign-up',
+        method: 'post',
+        data: values,
+    })
+
+export const apiSignOut = () =>
+    ApiService.fetchDataWithAxios<void>({
+        url: '/auth/sign-out',
         method: 'post',
     })
-}
 
 export async function apiForgotPassword<T>(data: ForgotPassword) {
     return ApiService.fetchDataWithAxios<T>({

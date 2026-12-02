@@ -19,6 +19,9 @@ public class RoutineRule {
 
     private static final LocalDate LAST_PLAN_DATE = LocalDate.of(9999, 12, 31);
 
+    @Column(name = "member_id", nullable = false, updatable = false)
+    private long memberId;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -56,8 +59,9 @@ public class RoutineRule {
     protected RoutineRule() {
     }
 
-    public RoutineRule(long routineId, LocalDate effectiveFrom, String title, int weekdaysMask,
+    public RoutineRule(long memberId, long routineId, LocalDate effectiveFrom, String title, int weekdaysMask,
                        TimeOnPlanDate start, TimeOnPlanDate end, boolean autoStart) {
+        this.memberId = memberId;
         this.routineId = routineId;
         this.effectiveFrom = effectiveFrom;
         this.title = title;
@@ -80,6 +84,10 @@ public class RoutineRule {
     public boolean repeatsOn(LocalDate date) {
         return (weekdaysMask & (1 << date.getDayOfWeek().ordinal())) != 0
             && (date.isBefore(LAST_PLAN_DATE) || (startDayOffset == 0 && endDayOffset == 0));
+    }
+
+    public long getMemberId() {
+        return memberId;
     }
 
     public Long getId() {

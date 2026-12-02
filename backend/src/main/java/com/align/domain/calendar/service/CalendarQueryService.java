@@ -70,17 +70,17 @@ public class CalendarQueryService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public CalendarTodayResponse findToday(LocalDate planDate) {
+    public CalendarTodayResponse findToday(long memberId, LocalDate planDate) {
         Instant now = clock.instant();
         LocalDate startDate = planDate.equals(LocalDate.ofInstant(now, TIME_ZONE)) ? planDate.minusDays(1) : planDate;
-        occurrences.ensureRange(startDate, planDate);
-        TodaySchedule scheduleDay = schedules.findToday(planDate, now);
+        occurrences.ensureRange(memberId, startDate, planDate);
+        TodaySchedule scheduleDay = schedules.findToday(memberId, planDate, now);
         LocalDateTime nowLocal = LocalDateTime.ofInstant(scheduleDay.serverNow(), TIME_ZONE);
         boolean isToday = planDate.equals(nowLocal.toLocalDate());
-        List<TaskResponse> candidates = tasks.findIndependentOnPlanDates(startDate, planDate);
+        List<TaskResponse> candidates = tasks.findIndependentOnPlanDates(memberId, startDate, planDate);
         List<TaskResponse> dayTasks = candidates.stream().filter(task -> planDate.equals(task.planDate())).toList();
         List<TaskResponse> timed = dayTasks.stream().filter(task -> task.startsAt() != null).toList();
-        Map<Long, ScheduleResponse> scheduleDetails = details.describeAll(Stream.concat(scheduleDay.items().stream(),
+        Map<Long, ScheduleResponse> scheduleDetails = details.describeAll(memberId, Stream.concat(scheduleDay.items().stream(),
             Stream.of(scheduleDay.now(), scheduleDay.next()).filter(Objects::nonNull)).distinct().toList());
         List<ScheduleEvent> timeline = scheduleDay.items().stream().filter(event -> event.getStartsAt() != null).toList();
         List<CalendarTodayResponse.Item> untimed = Stream.<CalendarTodayResponse.Item>concat(
@@ -104,13 +104,13 @@ public class CalendarQueryService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public List<TaskParentResponse> findLinkCandidates(LocalDate planDate) {
-        occurrences.ensureRange(planDate, planDate);
-        return schedules.findLinkableOn(planDate).stream().map(TaskParentResponse::from).toList();
+    public List<TaskParentResponse> findLinkCandidates(long memberId, LocalDate planDate) {
+        occurrences.ensureRange(memberId, planDate, planDate);
+        return schedules.findLinkableOn(memberId, planDate).stream().map(TaskParentResponse::from).toList();
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public CalendarWeekResponse findWeek(LocalDate startDate) {
+    public CalendarWeekResponse findWeek(long memberId, LocalDate startDate) {
         if (startDate == null || startDate.isBefore(FIRST_SUPPORTED_DATE) || startDate.isAfter(LAST_SUPPORTED_WEEK_START)) {
             throw new InvalidWeekException("조회할 7일이 지원 날짜 범위에 있어야 합니다.");
         }
@@ -118,11 +118,11 @@ public class CalendarQueryService {
             throw new InvalidWeekException("주 시작 날짜는 월요일이어야 합니다.");
         }
         LocalDate endDate = startDate.plusDays(DAYS_IN_WEEK - 1);
-        occurrences.ensureRange(startDate, endDate);
+        occurrences.ensureRange(memberId, startDate, endDate);
         LocalDate today = LocalDate.now(clock.withZone(TIME_ZONE));
         Map<LocalDate, List<CalendarWeekResponse.Item>> itemsByPlanDate = Stream.concat(
-            schedules.findWeekItems(startDate, endDate).stream().map(CalendarQueryService::scheduleWeekItem),
-            tasks.findIndependentOnPlanDates(startDate, endDate).stream().map(CalendarQueryService::taskWeekItem)
+            schedules.findWeekItems(memberId, startDate, endDate).stream().map(CalendarQueryService::scheduleWeekItem),
+            tasks.findIndependentOnPlanDates(memberId, startDate, endDate).stream().map(CalendarQueryService::taskWeekItem)
         ).collect(Collectors.groupingBy(CalendarWeekResponse.Item::planDate));
 
         List<CalendarWeekResponse.Day> days = startDate.datesUntil(endDate.plusDays(1))

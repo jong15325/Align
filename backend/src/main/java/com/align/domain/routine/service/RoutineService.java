@@ -61,14 +61,15 @@ public class RoutineService {
     }
 
     @Transactional(readOnly = true)
-    public List<RoutineResponse> findAll(Long tagId) {
-        List<Routine> all = routines.findByDeletedAtUtcIsNullOrderByIdAsc();
-        List<RoutineRule> currentRules = rules.findCurrentRules();
+    public List<RoutineResponse> findAll(long memberId, Long tagId) {
+        List<Routine> all = routines.findByMemberIdAndDeletedAtUtcIsNullOrderByIdAsc(memberId);
+        List<RoutineRule> currentRules = rules.findCurrentRules(memberId);
         Map<Long, List<RoutineRule>> rulesByRoutine = currentRules.stream()
             .collect(Collectors.groupingBy(RoutineRule::getRoutineId));
-        Map<Long, List<TagResponse>> tagsByRule = tags.findRoutineRuleTags(currentRules.stream().map(RoutineRule::getId).toList());
+        List<Long> ruleIds = currentRules.stream().map(RoutineRule::getId).toList();
+        Map<Long, List<TagResponse>> tagsByRule = tags.findRoutineRuleTags(memberId, ruleIds);
         LocalDate today = today();
-        Map<Long, List<RoutinePause>> pausesByRoutine = pauses.findRecentAndUpcomingPauses(today).stream()
+        Map<Long, List<RoutinePause>> pausesByRoutine = pauses.findRecentAndUpcomingPauses(memberId, today).stream()
             .collect(Collectors.groupingBy(RoutinePause::getRoutineId));
         return all.stream()
             .map(routine -> new RoutineCalendar(routine, rulesByRoutine.get(routine.getId()),
@@ -83,39 +84,39 @@ public class RoutineService {
     }
 
     @Transactional(readOnly = true)
-    public RoutineResponse findById(long id, LocalDate planDate) {
-        Routine routine = routines.findById(id).orElseThrow(RoutineNotFoundException::new);
-        List<RoutineRule> currentRules = rules.findByRoutineIdAndSupersededAtUtcIsNullOrderByEffectiveFromDescIdDesc(id);
+    public RoutineResponse findById(long memberId, long id, LocalDate planDate) {
+        Routine routine = routines.findByMemberIdAndId(memberId, id).orElseThrow(RoutineNotFoundException::new);
+        List<RoutineRule> currentRules = rules.findByMemberIdAndRoutineIdAndSupersededAtUtcIsNullOrderByEffectiveFromDescIdDesc(memberId, id);
         LocalDate today = today();
-        return response(new RoutineCalendar(routine, currentRules, pauses.findByRoutineId(id)),
+        return response(new RoutineCalendar(routine, currentRules, pauses.findByMemberIdAndRoutineId(memberId, id)),
             planDate == null ? today : planDate, today);
     }
 
     @Transactional
-    public RoutineResponse create(LocalDate startsOn, RuleInput input) {
-        Routine routine = routines.save(new Routine(startsOn));
+    public RoutineResponse create(long memberId, LocalDate startsOn, RuleInput input) {
+        Routine routine = routines.save(new Routine(memberId, startsOn));
         RoutineRule rule = rules.save(toRule(routine, startsOn, input));
         if (input.tagIds() != null) {
-            tags.replaceRoutineRuleTags(rule.getId(), input.tagIds());
+            tags.replaceRoutineRuleTags(routine.getMemberId(), rule.getId(), input.tagIds());
         }
         return RoutineResponse.from(routine, rule, null, ruleTags(rule));
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public RoutineResponse changeRule(long id, LocalDate effectiveFrom, long version, RuleInput input) {
-        return changeRule(findForUpdate(id), effectiveFrom, version, input);
+    public RoutineResponse changeRule(long memberId, long id, LocalDate effectiveFrom, long version, RuleInput input) {
+        return changeRule(findForUpdate(memberId, id), effectiveFrom, version, input);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public RoutineResponse pause(long id, LocalDate effectiveDate, long version) {
-        Routine routine = findForUpdate(id);
+    public RoutineResponse pause(long memberId, long id, LocalDate effectiveDate, long version) {
+        Routine routine = findForUpdate(memberId, id);
         validateChange(routine, effectiveDate, version);
         RoutineCalendar calendar = calendarForUpdate(routine);
         if (calendar.nextPause(effectiveDate) != null) {
             throw new RoutineValidationException("이미 지정한 일시정지 기간과 겹칩니다.");
         }
 
-        pauses.save(new RoutinePause(id, effectiveDate));
+        pauses.save(new RoutinePause(memberId, id, effectiveDate));
         calendar = calendarForUpdate(routine);
         reconcile(calendar, effectiveDate);
         bumpVersion(routine);
@@ -123,8 +124,8 @@ public class RoutineService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public RoutineResponse resume(long id, LocalDate effectiveDate, long version) {
-        Routine routine = findForUpdate(id);
+    public RoutineResponse resume(long memberId, long id, LocalDate effectiveDate, long version) {
+        Routine routine = findForUpdate(memberId, id);
         validateChange(routine, effectiveDate, version);
         RoutineCalendar calendar = calendarForUpdate(routine);
         RoutinePause pause = calendar.openPause();
@@ -142,8 +143,8 @@ public class RoutineService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public RoutineResponse end(long id, LocalDate effectiveDate, long version) {
-        Routine routine = findForUpdate(id);
+    public RoutineResponse end(long memberId, long id, LocalDate effectiveDate, long version) {
+        Routine routine = findForUpdate(memberId, id);
         validateChange(routine, effectiveDate, version);
         routine.endBefore(effectiveDate);
         RoutineCalendar calendar = calendarForUpdate(routine);
@@ -153,8 +154,8 @@ public class RoutineService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void delete(long id, long version) {
-        Routine routine = findForUpdate(id);
+    public void delete(long memberId, long id, long version) {
+        Routine routine = findForUpdate(memberId, id);
         validateVersion(routine, version);
         if (routine.isDeleted()) {
             throw new RoutineNotFoundException();
@@ -168,17 +169,17 @@ public class RoutineService {
         routine.delete(LocalDateTime.ofInstant(now, ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS));
     }
 
-    Routine findForUpdate(long id) {
-        return routines.findForUpdate(id).orElseThrow(RoutineNotFoundException::new);
+    Routine findForUpdate(long memberId, long id) {
+        return routines.findForUpdate(memberId, id).orElseThrow(RoutineNotFoundException::new);
     }
 
-    List<Routine> findForUpdateBetween(LocalDate from, LocalDate to) {
-        return routines.findIdsIntersecting(from, to).stream().map(this::findForUpdate).toList();
+    List<Routine> findForUpdateBetween(long memberId, LocalDate from, LocalDate to) {
+        return routines.findIdsIntersecting(memberId, from, to).stream().map(id -> findForUpdate(memberId, id)).toList();
     }
 
     RoutineCalendar calendarForUpdate(Routine routine) {
-        return new RoutineCalendar(routine, rules.findCurrentRulesForUpdate(routine.getId()),
-            pauses.findPausesForUpdate(routine.getId()));
+        return new RoutineCalendar(routine, rules.findCurrentRulesForUpdate(routine.getMemberId(), routine.getId()),
+            pauses.findPausesForUpdate(routine.getMemberId(), routine.getId()));
     }
 
     RoutineResponse changeRule(Routine routine, LocalDate effectiveFrom, long version, RuleInput input) {
@@ -192,9 +193,9 @@ public class RoutineService {
             .forEach(rule -> rule.supersede(nowUtc));
         rules.saveAndFlush(revision);
         if (input.tagIds() == null) {
-            tags.copyRoutineRuleTags(previous.getId(), revision.getId());
+            tags.copyRoutineRuleTags(routine.getMemberId(), previous.getId(), revision.getId());
         } else {
-            tags.replaceRoutineRuleTags(revision.getId(), input.tagIds());
+            tags.replaceRoutineRuleTags(routine.getMemberId(), revision.getId(), input.tagIds());
         }
 
         calendar = calendarForUpdate(routine);
@@ -209,7 +210,7 @@ public class RoutineService {
 
     private void reconcile(RoutineCalendar calendar, LocalDate effectiveDate, boolean ruleChanged) {
         List<ScheduleEvent> excluded = new ArrayList<>();
-        for (ScheduleEvent event : events.findOccurrencesForUpdateFrom(calendar.routine().getId(), effectiveDate)) {
+        for (ScheduleEvent event : events.findOccurrencesForUpdateFrom(calendar.routine().getMemberId(), calendar.routine().getId(), effectiveDate)) {
             if (!event.followsRoutineRule()) {
                 if (ruleChanged && event.inheritsUpdatedRoutineTags()) {
                     event.inheritRoutineTagsFrom(calendar.ruleFor(event.getOriginalPlanDate()).getId());
@@ -226,7 +227,7 @@ public class RoutineService {
             }
         }
         if (!excluded.isEmpty()) {
-            taskLinks.detachParents(excluded);
+            taskLinks.detachParents(calendar.routine().getMemberId(), excluded);
             excluded.forEach(ScheduleEvent::suppressOccurrence);
         }
     }
@@ -269,7 +270,7 @@ public class RoutineService {
     }
 
     private List<TagResponse> ruleTags(RoutineRule rule) {
-        return tags.findRoutineRuleTags(List.of(rule.getId())).getOrDefault(rule.getId(), List.of());
+        return tags.findRoutineRuleTags(rule.getMemberId(), List.of(rule.getId())).getOrDefault(rule.getId(), List.of());
     }
 
     private static RoutineRule displayedRule(RoutineCalendar calendar, LocalDate date) {
@@ -305,7 +306,7 @@ public class RoutineService {
             throw new RoutineValidationException("종료 시각은 시작 시각보다 늦어야 합니다.");
         }
         int weekdaysMask = weekdays.stream().mapToInt(Weekday::mask).reduce(0, (left, right) -> left | right);
-        return new RoutineRule(routine.getId(), effectiveFrom, title, weekdaysMask, start, end, input.autoStart());
+        return new RoutineRule(routine.getMemberId(), routine.getId(), effectiveFrom, title, weekdaysMask, start, end, input.autoStart());
     }
 
     private static void validateRuleTime(TimeOnPlanDate value) {

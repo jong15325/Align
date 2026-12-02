@@ -33,45 +33,50 @@ public class TaskLinkRepository {
         this.query = new JPAQueryFactory(entityManager);
     }
 
-    public List<Long> findParentIds(long taskId) {
+    public List<Long> findParentIds(long memberId, long taskId) {
         return query.select(taskScheduleLink.scheduleEventId).from(taskScheduleLink)
-            .where(taskScheduleLink.taskId.eq(taskId)).orderBy(taskScheduleLink.scheduleEventId.asc()).fetch();
+            .where(taskScheduleLink.memberId.eq(memberId), taskScheduleLink.taskId.eq(taskId))
+            .orderBy(taskScheduleLink.scheduleEventId.asc()).fetch();
     }
 
-    public List<Long> findTaskIds(Collection<Long> parentIds) {
+    public List<Long> findTaskIds(long memberId, Collection<Long> parentIds) {
         return query.select(taskScheduleLink.taskId).distinct().from(taskScheduleLink)
-            .where(taskScheduleLink.scheduleEventId.in(parentIds)).orderBy(taskScheduleLink.taskId.asc()).fetch();
+            .where(taskScheduleLink.memberId.eq(memberId), taskScheduleLink.scheduleEventId.in(parentIds))
+            .orderBy(taskScheduleLink.taskId.asc()).fetch();
     }
 
-    public Map<Long, List<Long>> findParentIdsByTaskIds(Collection<Long> taskIds) {
+    public Map<Long, List<Long>> findParentIdsByTaskIds(long memberId, Collection<Long> taskIds) {
         return group(query.select(taskScheduleLink.taskId, taskScheduleLink.scheduleEventId).from(taskScheduleLink)
-            .where(taskScheduleLink.taskId.in(taskIds)).fetch(), taskScheduleLink.taskId, taskScheduleLink.scheduleEventId);
+            .where(taskScheduleLink.memberId.eq(memberId), taskScheduleLink.taskId.in(taskIds)).fetch(),
+            taskScheduleLink.taskId, taskScheduleLink.scheduleEventId);
     }
 
-    public Map<Long, List<ScheduleEvent>> findVisibleParents(Collection<Long> taskIds) {
+    public Map<Long, List<ScheduleEvent>> findVisibleParents(long memberId, Collection<Long> taskIds) {
         return group(query.select(taskScheduleLink.taskId, scheduleEvent).from(taskScheduleLink, scheduleEvent)
-            .where(taskScheduleLink.taskId.in(taskIds), scheduleEvent.id.eq(taskScheduleLink.scheduleEventId),
+            .where(taskScheduleLink.memberId.eq(memberId), taskScheduleLink.taskId.in(taskIds),
+                scheduleEvent.memberId.eq(memberId), scheduleEvent.id.eq(taskScheduleLink.scheduleEventId),
                 scheduleEvent.deletedAtUtc.isNull(), scheduleEvent.suppressed.isFalse(),
                 scheduleEvent.status.ne(ScheduleStatus.SKIPPED))
             .orderBy(scheduleEvent.planDate.asc(), scheduleEvent.startsAt.asc(), scheduleEvent.id.asc()).fetch(),
             taskScheduleLink.taskId, scheduleEvent);
     }
 
-    public Map<Long, List<Task>> findActiveTasks(Collection<Long> parentIds) {
+    public Map<Long, List<Task>> findActiveTasks(long memberId, Collection<Long> parentIds) {
         return group(query.select(taskScheduleLink.scheduleEventId, task).from(taskScheduleLink, task)
-            .where(taskScheduleLink.scheduleEventId.in(parentIds), task.id.eq(taskScheduleLink.taskId),
-                task.deletedAtUtc.isNull())
+            .where(taskScheduleLink.memberId.eq(memberId), taskScheduleLink.scheduleEventId.in(parentIds),
+                task.memberId.eq(memberId), task.id.eq(taskScheduleLink.taskId), task.deletedAtUtc.isNull())
             .orderBy(task.id.asc()).fetch(), taskScheduleLink.scheduleEventId, task);
     }
 
-    public void add(long taskId, Collection<Long> parentIds) {
-        parentIds.forEach(parentId -> entityManager.persist(new TaskScheduleLink(taskId, parentId)));
+    public void add(long memberId, long taskId, Collection<Long> parentIds) {
+        parentIds.forEach(parentId -> entityManager.persist(new TaskScheduleLink(memberId, taskId, parentId)));
     }
 
-    public void remove(long taskId, Collection<Long> parentIds) {
+    public void remove(long memberId, long taskId, Collection<Long> parentIds) {
         if (!parentIds.isEmpty()) {
             query.delete(taskScheduleLink)
-                .where(taskScheduleLink.taskId.eq(taskId), taskScheduleLink.scheduleEventId.in(parentIds)).execute();
+                .where(taskScheduleLink.memberId.eq(memberId), taskScheduleLink.taskId.eq(taskId),
+                    taskScheduleLink.scheduleEventId.in(parentIds)).execute();
         }
     }
 

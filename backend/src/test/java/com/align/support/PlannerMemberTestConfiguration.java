@@ -1,0 +1,24 @@
+package com.align.support;
+
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+
+import org.springframework.boot.test.autoconfigure.web.servlet.MockMvcBuilderCustomizer;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+
+import com.align.infra.security.MemberPrincipal;
+
+@TestConfiguration(proxyBeanMethods = false)
+public class PlannerMemberTestConfiguration {
+
+    public static final long MEMBER_ID = 41L;
+
+    @Bean
+    MockMvcBuilderCustomizer authenticatedPlannerRequests() {
+        return builder -> builder.defaultRequest(get("/")
+            .with(user(new MemberPrincipal(MEMBER_ID, "member41", "Member 41", "", true)))
+            .with(csrf().asHeader()));
+    }
+}

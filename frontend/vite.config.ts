@@ -1,27 +1,29 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import path from 'path';
+import path from 'path'
 import dynamicImport from 'vite-plugin-dynamic-import'
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [react(), dynamicImport()],
-  assetsInclude: ['**/*.md'],
-  resolve: {
-    alias: {
-      '@': path.join(__dirname, 'src'),
+    plugins: [react(), dynamicImport()],
+    assetsInclude: ['**/*.md'],
+    resolve: {
+        alias: {
+            '@': path.join(__dirname, 'src'),
+        },
     },
-  },
-  server: {
-    proxy: {
-      '/api': {
-        target: 'http://127.0.0.1:8082',
-        changeOrigin: true,
-        secure: false
-      }
-    }
-  },
-  build: {
-    outDir: 'build'
-  }
+    server: {
+        proxy: {
+            '/api': {
+                target:
+                    process.env.ALIGN_VITE_API_TARGET ??
+                    'http://127.0.0.1:8082',
+                changeOrigin: true,
+                secure: false,
+            },
+        },
+    },
+    build: {
+        outDir: 'build',
+    },
 })

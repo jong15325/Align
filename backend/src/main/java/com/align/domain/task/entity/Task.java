@@ -20,6 +20,9 @@ import jakarta.persistence.Version;
 @Table(name = "task")
 public class Task {
 
+    @Column(name = "member_id", nullable = false, updatable = false)
+    private long memberId;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -54,7 +57,8 @@ public class Task {
     protected Task() {
     }
 
-    public Task(String title) {
+    public Task(long memberId, String title) {
+        this.memberId = memberId;
         this.title = title;
         placementMode = TaskPlacementMode.UNDATED;
     }
@@ -80,6 +84,10 @@ public class Task {
 
     public void delete(LocalDateTime nowUtc) {
         deletedAtUtc = nowUtc;
+    }
+
+    public long getMemberId() {
+        return memberId;
     }
 
     public Long getId() {

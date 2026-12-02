@@ -48,56 +48,56 @@ public class ScheduleService {
     }
 
     @Transactional(readOnly = true)
-    public List<ScheduleEvent> findByDate(LocalDate date) {
-        return repository.findOnActualDate(date.atStartOfDay(), date.atTime(23, 59));
+    public List<ScheduleEvent> findByDate(long memberId, LocalDate date) {
+        return repository.findOnActualDate(memberId, date.atStartOfDay(), date.atTime(23, 59));
     }
 
     @Transactional(readOnly = true)
-    public TodaySchedule findToday(LocalDate planDate, Instant asOf) {
+    public TodaySchedule findToday(long memberId, LocalDate planDate, Instant asOf) {
         Instant now = asOf.truncatedTo(ChronoUnit.MICROS);
         LocalDateTime nowLocal = LocalDateTime.ofInstant(now, TIME_ZONE);
-        List<ScheduleEvent> items = repository.findOnPlanDate(planDate);
+        List<ScheduleEvent> items = repository.findOnPlanDate(memberId, planDate);
         List<ScheduleEvent> remaining = items.stream().filter(event -> isRemaining(event, nowLocal)).toList();
         if (planDate.equals(nowLocal.toLocalDate())) {
-            return new TodaySchedule(planDate, now, items, remaining, summaries.findNow(),
-                summaries.findNext(planDate, nowLocal));
+            return new TodaySchedule(planDate, now, items, remaining, summaries.findNow(memberId),
+                summaries.findNext(memberId, planDate, nowLocal));
         }
         return new TodaySchedule(planDate, now, items, remaining, null, null);
     }
 
     @Transactional(readOnly = true)
-    public List<ScheduleWeekItem> findWeekItems(LocalDate from, LocalDate to) {
-        return summaries.findWeekItems(from, to);
+    public List<ScheduleWeekItem> findWeekItems(long memberId, LocalDate from, LocalDate to) {
+        return summaries.findWeekItems(memberId, from, to);
     }
 
     @Transactional(readOnly = true)
-    public List<ScheduleEvent> findLinkableOn(LocalDate date) {
-        return repository.findOnPlanDate(date).stream().filter(ScheduleEvent::isLinkable).toList();
+    public List<ScheduleEvent> findLinkableOn(long memberId, LocalDate date) {
+        return repository.findOnPlanDate(memberId, date).stream().filter(ScheduleEvent::isLinkable).toList();
     }
 
     @Transactional(readOnly = true)
-    public ScheduleEvent findById(long id) {
-        return repository.findByIdAndRoutineIdIsNullAndDeletedAtUtcIsNullAndSuppressedFalse(id)
+    public ScheduleEvent findById(long memberId, long id) {
+        return repository.findByMemberIdAndIdAndRoutineIdIsNullAndDeletedAtUtcIsNullAndSuppressedFalse(memberId, id)
             .orElseThrow(ScheduleNotFoundException::new);
     }
 
     @Transactional
-    public ScheduleEvent create(String title, LocalDate planDate, LocalDateTime startsAt, LocalDateTime endsAt,
+    public ScheduleEvent create(long memberId, String title, LocalDate planDate, LocalDateTime startsAt, LocalDateTime endsAt,
                                 boolean autoStart, List<Long> tagIds) {
         LocalDate effectivePlanDate = planDate == null ? startsAt.toLocalDate() : planDate;
         validateTimes(effectivePlanDate, startsAt, endsAt);
-        ScheduleEvent event = repository.saveAndFlush(new ScheduleEvent(title, effectivePlanDate, startsAt, endsAt, autoStart));
-        if (tagIds != null) tags.replaceScheduleTags(event.getId(), tagIds);
+        ScheduleEvent event = repository.saveAndFlush(new ScheduleEvent(memberId, title, effectivePlanDate, startsAt, endsAt, autoStart));
+        if (tagIds != null) tags.replaceScheduleTags(memberId, event.getId(), tagIds);
         return event;
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public ScheduleEvent edit(long id, String title, LocalDate planDate, LocalDateTime startsAt, LocalDateTime endsAt,
+    public ScheduleEvent edit(long memberId, long id, String title, LocalDate planDate, LocalDateTime startsAt, LocalDateTime endsAt,
                               boolean autoStart, boolean reselectAutoStart, long version, List<Long> tagIds) {
-        ScheduleEvent event = findAtVersion(id, version);
+        ScheduleEvent event = findAtVersion(memberId, id, version);
         validateTimes(planDate, startsAt, endsAt);
         event.edit(title, planDate, startsAt, endsAt, autoStart, reselectAutoStart);
-        boolean changedTags = tagIds != null && tags.replaceScheduleTags(id, tagIds);
+        boolean changedTags = tagIds != null && tags.replaceScheduleTags(memberId, id, tagIds);
         repository.flush();
         if (changedTags && event.getVersion() == version) {
             entityManager.lock(event, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
@@ -106,13 +106,13 @@ public class ScheduleService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public ScheduleEvent changeStatus(long id, ScheduleStatus status, long version) {
-        return changeEventStatus(findAtVersion(id, version), status);
+    public ScheduleEvent changeStatus(long memberId, long id, ScheduleStatus status, long version) {
+        return changeEventStatus(findAtVersion(memberId, id, version), status);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public ScheduleEvent changeOccurrenceStatus(long id, ScheduleStatus status, long version) {
-        ScheduleEvent event = repository.findVisibleOccurrenceForUpdate(id)
+    public ScheduleEvent changeOccurrenceStatus(long memberId, long id, ScheduleStatus status, long version) {
+        ScheduleEvent event = repository.findVisibleOccurrenceForUpdate(memberId, id)
             .orElseThrow(ScheduleNotFoundException::new);
         return changeEventStatus(checkVersion(event, version), status);
     }
@@ -125,7 +125,7 @@ public class ScheduleService {
         boolean holdAutoStart = status == ScheduleStatus.SCHEDULED && event.isAutoStart()
             && withinAutoStartWindow(event, LocalDateTime.ofInstant(now, TIME_ZONE));
         if (status == ScheduleStatus.SKIPPED && event.getStatus() != ScheduleStatus.SKIPPED) {
-            taskLinks.detachParents(List.of(event));
+            taskLinks.detachParents(event.getMemberId(), List.of(event));
         }
         event.changeStatus(status, asUtc(now), holdAutoStart);
         repository.flush();
@@ -133,25 +133,33 @@ public class ScheduleService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void delete(long id, long version) {
+    public void delete(long memberId, long id, long version) {
         if (version < 0) {
             throw new ScheduleValidationException("일정 버전은 0 이상이어야 합니다.");
         }
-        ScheduleEvent event = findAtVersion(id, version);
-        taskLinks.detachParents(List.of(event));
+        ScheduleEvent event = findAtVersion(memberId, id, version);
+        taskLinks.detachParents(event.getMemberId(), List.of(event));
         event.delete(asUtc(clock.instant()));
         repository.flush();
     }
 
-    @Transactional
-    public void startDueEvents(Instant now) {
+    @Transactional(readOnly = true)
+    public List<Long> findAutoStartMemberIds(Instant now) {
         LocalDateTime nowLocal = LocalDateTime.ofInstant(now, TIME_ZONE);
-        repository.startDueEvents(ScheduleStatus.SCHEDULED, ScheduleStatus.IN_PROGRESS, nowLocal, asUtc(now),
+        LocalDate today = nowLocal.toLocalDate();
+        return repository.findAutoStartMemberIds(today, today.minusDays(1), ScheduleStatus.SCHEDULED, nowLocal,
+            today.atStartOfDay());
+    }
+
+    @Transactional
+    public void startDueEvents(long memberId, Instant now) {
+        LocalDateTime nowLocal = LocalDateTime.ofInstant(now, TIME_ZONE);
+        repository.startDueEvents(memberId, ScheduleStatus.SCHEDULED, ScheduleStatus.IN_PROGRESS, nowLocal, asUtc(now),
             nowLocal.toLocalDate().atStartOfDay());
     }
 
-    private ScheduleEvent findAtVersion(long id, long version) {
-        return checkVersion(repository.findOneOffForUpdate(id).orElseThrow(ScheduleNotFoundException::new), version);
+    private ScheduleEvent findAtVersion(long memberId, long id, long version) {
+        return checkVersion(repository.findOneOffForUpdate(memberId, id).orElseThrow(ScheduleNotFoundException::new), version);
     }
 
     private static ScheduleEvent checkVersion(ScheduleEvent event, long version) {

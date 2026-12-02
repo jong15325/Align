@@ -1,165 +1,118 @@
-import { useRef, useImperativeHandle, useState } from 'react'
+import { useEffect, useRef } from 'react'
+import { isAxiosError } from 'axios'
+import { useNavigate } from 'react-router'
+import { SWRConfig } from 'swr'
 import AuthContext from './AuthContext'
 import appConfig from '@/configs/app.config'
-import { useSessionUser, useToken } from '@/store/authStore'
-import { apiSignIn, apiSignOut, apiSignUp } from '@/services/AuthService'
-import { REDIRECT_URL_KEY } from '@/constants/app.constant'
-import { useNavigate } from 'react-router'
-import type {
-    SignInCredential,
-    SignUpCredential,
-    AuthResult,
-    OauthSignInCallbackPayload,
-    User,
-    Token,
-} from '@/@types/auth'
-import type { ReactNode, Ref } from 'react'
-import type { NavigateFunction } from 'react-router'
+import Button from '@/components/ui/Button'
+import Loading from '@/components/shared/Loading'
+import { USER } from '@/constants/roles.constant'
+import { apiGetMember, apiSignIn, apiSignOut } from '@/services/AuthService'
+import { getCsrfToken } from '@/services/axios/AxiosBase'
+import { resetSession, useSession } from '@/store/authStore'
+import type { SignInCredential } from '@/@types/auth'
+import type { ReactNode } from 'react'
 
-type AuthProviderProps = { children: ReactNode }
+const cacheConfig = { provider: () => new Map() }
+const memberAuthority = [USER]
+const guestAuthority: string[] = []
 
-export type IsolatedNavigatorRef = {
-    navigate: NavigateFunction
-}
-
-const IsolatedNavigator = ({ ref }: { ref: Ref<IsolatedNavigatorRef> }) => {
+function AuthProvider({ children }: { children: ReactNode }) {
+    const { member, phase, revision, requests } = useSession()
     const navigate = useNavigate()
+    const channel = useRef<BroadcastChannel | null>(null)
 
-    useImperativeHandle(ref, () => {
-        return {
-            navigate,
+    useEffect(() => {
+        const changes = new BroadcastChannel('align-session')
+        channel.current = changes
+        changes.onmessage = () => resetSession('checking')
+        const onPageShow = (event: PageTransitionEvent) => {
+            if (event.persisted) resetSession('checking')
         }
-    }, [navigate])
+        window.addEventListener('pageshow', onPageShow)
+        return () => {
+            changes.close()
+            channel.current = null
+            window.removeEventListener('pageshow', onPageShow)
+        }
+    }, [])
 
-    return <></>
-}
-
-function AuthProvider({ children }: AuthProviderProps) {
-    const signedIn = useSessionUser((state) => state.session.signedIn)
-    const user = useSessionUser((state) => state.user)
-    const setUser = useSessionUser((state) => state.setUser)
-    const setSessionSignedIn = useSessionUser(
-        (state) => state.setSessionSignedIn,
-    )
-    const { token, setToken } = useToken()
-    const [tokenState, setTokenState] = useState(token)
-
-    const authenticated = Boolean(tokenState && signedIn)
-
-    const navigatorRef = useRef<IsolatedNavigatorRef>(null)
-
-    const redirect = () => {
-        const target = new URLSearchParams(window.location.search).get(
-            REDIRECT_URL_KEY,
-        )
-        let destination = appConfig.authenticatedEntryPath
-        if (target?.startsWith('/')) {
-            try {
-                const url = new URL(target, window.location.origin)
-                if (url.origin === window.location.origin) {
-                    destination = url.pathname + url.search + url.hash
+    useEffect(() => {
+        if (phase !== 'checking') return
+        let active = true
+        apiGetMember()
+            .then((member) => {
+                if (active && !requests.signal.aborted) {
+                    useSession.setState({ member, phase: 'ready' })
                 }
-            } catch {
-                // A malformed return address falls back to the default page.
-            }
+            })
+            .catch((error: unknown) => {
+                if (!active || requests.signal.aborted) return
+                const guest =
+                    isAxiosError(error) && error.response?.status === 401
+                useSession.setState({
+                    member: null,
+                    phase: guest ? 'ready' : 'error',
+                })
+            })
+        return () => {
+            active = false
         }
-        navigatorRef.current?.navigate(destination)
+    }, [phase, requests])
+
+    const sessionChanged = (nextPhase: 'checking' | 'ready') => {
+        resetSession(nextPhase)
+        channel.current?.postMessage('changed')
+        // Security rotates the CSRF token on both login and logout.
+        // A failed prefetch is retried by the next mutation.
+        void getCsrfToken(useSession.getState().requests.signal).catch(() => {})
     }
 
-    const handleSignIn = (tokens: Token, user?: User) => {
-        setToken(tokens.accessToken)
-        setTokenState(tokens.accessToken)
-        setSessionSignedIn(true)
-
-        if (user) {
-            setUser(user)
-        }
-    }
-
-    const handleSignOut = () => {
-        setToken('')
-        setUser({})
-        setSessionSignedIn(false)
-    }
-
-    const signIn = async (values: SignInCredential): AuthResult => {
-        try {
-            const resp = await apiSignIn(values)
-            if (resp) {
-                handleSignIn({ accessToken: resp.token }, resp.user)
-                redirect()
-                return {
-                    status: 'success',
-                    message: '',
-                }
-            }
-            return {
-                status: 'failed',
-                message: 'Unable to sign in',
-            }
-            // eslint-disable-next-line  @typescript-eslint/no-explicit-any
-        } catch (errors: any) {
-            return {
-                status: 'failed',
-                message: errors?.response?.data?.message || errors.toString(),
-            }
-        }
-    }
-
-    const signUp = async (values: SignUpCredential): AuthResult => {
-        try {
-            const resp = await apiSignUp(values)
-            if (resp) {
-                handleSignIn({ accessToken: resp.token }, resp.user)
-                redirect()
-                return {
-                    status: 'success',
-                    message: '',
-                }
-            }
-            return {
-                status: 'failed',
-                message: 'Unable to sign up',
-            }
-            // eslint-disable-next-line  @typescript-eslint/no-explicit-any
-        } catch (errors: any) {
-            return {
-                status: 'failed',
-                message: errors?.response?.data?.message || errors.toString(),
-            }
-        }
+    const signIn = async (values: SignInCredential) => {
+        await apiSignIn(values)
+        sessionChanged('checking')
     }
 
     const signOut = async () => {
-        try {
-            await apiSignOut()
-        } finally {
-            handleSignOut()
-            navigatorRef.current?.navigate('/')
-        }
+        await apiSignOut()
+        sessionChanged('ready')
+        navigate(appConfig.unAuthenticatedEntryPath, { replace: true })
     }
-    const oAuthSignIn = (
-        callback: (payload: OauthSignInCallbackPayload) => void,
-    ) => {
-        callback({
-            onSignIn: handleSignIn,
-            redirect,
-        })
+
+    if (phase === 'checking') {
+        return (
+            <div role="status" className="h-dvh">
+                <span className="sr-only">로그인 상태 확인 중</span>
+                <Loading loading />
+            </div>
+        )
+    }
+    if (phase === 'error') {
+        return (
+            <main className="min-h-dvh flex flex-col items-center justify-center gap-4 px-5 text-center">
+                <p role="alert">
+                    로그인 상태를 확인하지 못했습니다. 연결을 확인해 주세요.
+                </p>
+                <Button onClick={() => resetSession('checking')}>
+                    다시 시도
+                </Button>
+            </main>
+        )
     }
 
     return (
         <AuthContext.Provider
             value={{
-                authenticated,
-                user,
+                authenticated: member !== null,
+                member,
+                authority: member ? memberAuthority : guestAuthority,
                 signIn,
-                signUp,
                 signOut,
-                oAuthSignIn,
             }}
         >
-            {children}
-            <IsolatedNavigator ref={navigatorRef} />
+            <SWRConfig key={revision} value={cacheConfig}>
+                {children}
+            </SWRConfig>
         </AuthContext.Provider>
     )
 }

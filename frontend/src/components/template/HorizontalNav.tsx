@@ -1,6 +1,6 @@
 import HorizontalMenuContent from './HorizontalMenuContent'
 import { useRouteKeyStore } from '@/store/routeKeyStore'
-import { useSessionUser } from '@/store/authStore'
+import { useAuth } from '@/auth'
 import appConfig from '@/configs/app.config'
 import navigationConfig from '@/configs/navigation.config'
 
@@ -11,13 +11,13 @@ const HorizontalNav = ({
 }) => {
     const currentRouteKey = useRouteKeyStore((state) => state.currentRouteKey)
 
-    const userAuthority = useSessionUser((state) => state.user.authority)
+    const { authority: userAuthority } = useAuth()
 
     return (
         <HorizontalMenuContent
             navigationTree={navigationConfig}
             routeKey={currentRouteKey}
-            userAuthority={userAuthority || []}
+            userAuthority={userAuthority}
             translationSetup={translationSetup}
         />
     )

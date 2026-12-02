@@ -25,18 +25,20 @@ public class TaskQueryRepository {
         queryFactory = new JPAQueryFactory(entityManager);
     }
 
-    public List<Task> findByCompletion(boolean completed, Long tagId) {
+    public List<Task> findByCompletion(long memberId, boolean completed, Long tagId) {
         return queryFactory.selectFrom(task)
-            .where(task.deletedAtUtc.isNull(), completed ? task.completedAtUtc.isNotNull() : task.completedAtUtc.isNull(),
+            .where(task.memberId.eq(memberId), task.deletedAtUtc.isNull(),
+                completed ? task.completedAtUtc.isNotNull() : task.completedAtUtc.isNull(),
                 tagId == null ? null : JPAExpressions.selectOne().from(taskTag)
-                    .where(taskTag.ownerId.eq(task.id), taskTag.tagId.eq(tagId)).exists())
+                    .where(taskTag.memberId.eq(task.memberId), taskTag.ownerId.eq(task.id), taskTag.tagId.eq(tagId)).exists())
             .orderBy(task.id.asc())
             .fetch();
     }
 
-    public List<Task> findIndependentOnPlanDates(LocalDate from, LocalDate to) {
+    public List<Task> findIndependentOnPlanDates(long memberId, LocalDate from, LocalDate to) {
         return queryFactory.selectFrom(task)
             .where(
+                task.memberId.eq(memberId),
                 task.deletedAtUtc.isNull(),
                 task.planDate.between(from, to),
                 task.placementMode.eq(TIMED).or(task.placementMode.eq(DATE_ONLY).and(task.completedAtUtc.isNull()))

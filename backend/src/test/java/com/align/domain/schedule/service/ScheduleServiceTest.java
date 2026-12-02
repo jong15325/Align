@@ -1,5 +1,6 @@
 package com.align.domain.schedule.service;
 
+import static com.align.support.PlannerMemberTestConfiguration.MEMBER_ID;
 import static com.align.domain.schedule.entity.ScheduleStatus.COMPLETED;
 import static com.align.domain.schedule.entity.ScheduleStatus.IN_PROGRESS;
 import static com.align.domain.schedule.entity.ScheduleStatus.SCHEDULED;
@@ -74,10 +75,10 @@ class ScheduleServiceTest {
         ScheduleEvent skipped = event("건너뜀", LATE_START, AFTER_MIDNIGHT);
         skipped.changeStatus(SKIPPED, ACTUAL_START_UTC, false);
         List<ScheduleEvent> timeline = List.of(scheduled, running, completed, skipped, noEnd, noEndRunning);
-        when(repository.findOnPlanDate(PLAN_DATE)).thenReturn(timeline);
+        when(repository.findOnPlanDate(MEMBER_ID, PLAN_DATE)).thenReturn(timeline);
 
-        assertThat(serviceAt(BEFORE_END).findToday(PLAN_DATE, BEFORE_END).remaining()).isEmpty();
-        ScheduleService.TodaySchedule reached = serviceAt(AT_END).findToday(PLAN_DATE, AT_END);
+        assertThat(serviceAt(BEFORE_END).findToday(MEMBER_ID, PLAN_DATE, BEFORE_END).remaining()).isEmpty();
+        ScheduleService.TodaySchedule reached = serviceAt(AT_END).findToday(MEMBER_ID, PLAN_DATE, AT_END);
 
         assertThat(reached.items()).isEqualTo(timeline);
         assertThat(reached.remaining()).containsExactly(scheduled, running, noEnd);
@@ -89,13 +90,13 @@ class ScheduleServiceTest {
     @Test
     void todayIncludesCarryoverOnlyInSummaryAndUsesActualSeoulTimeForNext() {
         ScheduleEvent carryover = event("전날 계획", LATE_START, AFTER_MIDNIGHT);
-        ScheduleEvent today = new ScheduleEvent("오늘 계획", ACTUAL_DATE, AFTER_MIDNIGHT, null, false);
+        ScheduleEvent today = new ScheduleEvent(MEMBER_ID, "오늘 계획", ACTUAL_DATE, AFTER_MIDNIGHT, null, false);
         LocalDateTime seoulNow = ACTUAL_DATE.atTime(1, 29, 59, 999999000);
-        when(repository.findOnPlanDate(ACTUAL_DATE)).thenReturn(List.of(today));
-        when(summaries.findNow()).thenReturn(carryover);
-        when(summaries.findNext(ACTUAL_DATE, seoulNow)).thenReturn(today);
+        when(repository.findOnPlanDate(MEMBER_ID, ACTUAL_DATE)).thenReturn(List.of(today));
+        when(summaries.findNow(MEMBER_ID)).thenReturn(carryover);
+        when(summaries.findNext(MEMBER_ID, ACTUAL_DATE, seoulNow)).thenReturn(today);
 
-        ScheduleService.TodaySchedule response = serviceAt(BEFORE_END).findToday(ACTUAL_DATE, BEFORE_END);
+        ScheduleService.TodaySchedule response = serviceAt(BEFORE_END).findToday(MEMBER_ID, ACTUAL_DATE, BEFORE_END);
 
         assertThat(response.items()).containsExactly(today);
         assertThat(response.now()).isSameAs(carryover);
@@ -107,18 +108,18 @@ class ScheduleServiceTest {
     void restoringWhileDueKeepsTheScheduleHeldThroughATitleEditAndAllowsExplicitReselection() {
         ScheduleEvent event = event("자정 횡단", LATE_START, AFTER_MIDNIGHT);
         event.changeStatus(IN_PROGRESS, ACTUAL_START_UTC, false);
-        when(repository.findOneOffForUpdate(1L)).thenReturn(Optional.of(event));
+        when(repository.findOneOffForUpdate(MEMBER_ID, 1L)).thenReturn(Optional.of(event));
         ScheduleService service = serviceAt(BEFORE_END);
 
-        service.changeStatus(1L, SCHEDULED, 0);
+        service.changeStatus(MEMBER_ID, 1L, SCHEDULED, 0);
         assertThat(event.getStatus()).isEqualTo(SCHEDULED);
         assertThat(event.getStartedAtUtc()).isNull();
         assertThat(ReflectionTestUtils.getField(event, "autoStartHeld")).isEqualTo(true);
 
-        service.edit(1L, "제목 수정", PLAN_DATE, LATE_START, AFTER_MIDNIGHT, true, false, 0, null);
+        service.edit(MEMBER_ID, 1L, "제목 수정", PLAN_DATE, LATE_START, AFTER_MIDNIGHT, true, false, 0, null);
         assertThat(ReflectionTestUtils.getField(event, "autoStartHeld")).isEqualTo(true);
 
-        service.edit(1L, "제목 수정", PLAN_DATE, LATE_START, AFTER_MIDNIGHT, true, true, 0, null);
+        service.edit(MEMBER_ID, 1L, "제목 수정", PLAN_DATE, LATE_START, AFTER_MIDNIGHT, true, true, 0, null);
         assertThat(ReflectionTestUtils.getField(event, "autoStartHeld")).isEqualTo(false);
     }
 
@@ -128,11 +129,11 @@ class ScheduleServiceTest {
         ScheduleEvent noEnd = event("종료 시각 없음", AFTER_MIDNIGHT, null);
         timed.changeStatus(IN_PROGRESS, ACTUAL_START_UTC, false);
         noEnd.changeStatus(IN_PROGRESS, ACTUAL_START_UTC, false);
-        when(repository.findOneOffForUpdate(1L)).thenReturn(Optional.of(timed));
-        when(repository.findOneOffForUpdate(2L)).thenReturn(Optional.of(noEnd));
+        when(repository.findOneOffForUpdate(MEMBER_ID, 1L)).thenReturn(Optional.of(timed));
+        when(repository.findOneOffForUpdate(MEMBER_ID, 2L)).thenReturn(Optional.of(noEnd));
 
-        serviceAt(AT_END).changeStatus(1L, SCHEDULED, 0);
-        serviceAt(Instant.parse("2026-11-29T15:00:00Z")).changeStatus(2L, SCHEDULED, 0);
+        serviceAt(AT_END).changeStatus(MEMBER_ID, 1L, SCHEDULED, 0);
+        serviceAt(Instant.parse("2026-11-29T15:00:00Z")).changeStatus(MEMBER_ID, 2L, SCHEDULED, 0);
 
         assertThat(ReflectionTestUtils.getField(timed, "autoStartHeld")).isEqualTo(false);
         assertThat(ReflectionTestUtils.getField(noEnd, "autoStartHeld")).isEqualTo(false);
@@ -141,26 +142,26 @@ class ScheduleServiceTest {
     @Test
     void actualStartAndCompletionStayUnchangedOnRepeatedActions() {
         ScheduleEvent event = event("일정", LATE_START, AFTER_MIDNIGHT);
-        when(repository.findOneOffForUpdate(1L)).thenReturn(Optional.of(event));
+        when(repository.findOneOffForUpdate(MEMBER_ID, 1L)).thenReturn(Optional.of(event));
 
-        serviceAt(ACTUAL_START_UTC.toInstant(ZoneOffset.UTC)).changeStatus(1L, IN_PROGRESS, 0);
-        serviceAt(BEFORE_END).changeStatus(1L, IN_PROGRESS, 0);
+        serviceAt(ACTUAL_START_UTC.toInstant(ZoneOffset.UTC)).changeStatus(MEMBER_ID, 1L, IN_PROGRESS, 0);
+        serviceAt(BEFORE_END).changeStatus(MEMBER_ID, 1L, IN_PROGRESS, 0);
         assertThat(event.getStartedAtUtc()).isEqualTo(ACTUAL_START_UTC);
 
-        serviceAt(AT_END).changeStatus(1L, COMPLETED, 0);
-        serviceAt(AT_END.plusSeconds(30)).changeStatus(1L, COMPLETED, 0);
+        serviceAt(AT_END).changeStatus(MEMBER_ID, 1L, COMPLETED, 0);
+        serviceAt(AT_END.plusSeconds(30)).changeStatus(MEMBER_ID, 1L, COMPLETED, 0);
         assertThat(event.getCompletedAtUtc()).isEqualTo(LocalDateTime.ofInstant(AT_END, ZoneOffset.UTC));
         assertThat(event.getStartedAtUtc()).isEqualTo(ACTUAL_START_UTC);
 
-        assertThatThrownBy(() -> serviceAt(AT_END).changeStatus(1L, IN_PROGRESS, 0))
+        assertThatThrownBy(() -> serviceAt(AT_END).changeStatus(MEMBER_ID, 1L, IN_PROGRESS, 0))
             .isInstanceOf(ScheduleValidationException.class);
     }
 
     @Test
     void schedulerPassesOneClockSampleInSeoulAndUtcToItsAtomicUpdate() {
-        serviceAt(BEFORE_END).startDueEvents(BEFORE_END);
+        serviceAt(BEFORE_END).startDueEvents(MEMBER_ID, BEFORE_END);
 
-        verify(repository).startDueEvents(SCHEDULED, IN_PROGRESS, ACTUAL_DATE.atTime(1, 29, 59, 999999000),
+        verify(repository).startDueEvents(MEMBER_ID, SCHEDULED, IN_PROGRESS, ACTUAL_DATE.atTime(1, 29, 59, 999999000),
             LocalDateTime.ofInstant(BEFORE_END, ZoneOffset.UTC), ACTUAL_DATE.atStartOfDay());
     }
 
@@ -168,7 +169,7 @@ class ScheduleServiceTest {
     void createDefaultsPlanDateToActualStartDateWhenOmitted() {
         when(repository.saveAndFlush(any(ScheduleEvent.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        ScheduleEvent created = serviceAt(AT_END).create("자정 이후 일정", null, AFTER_MIDNIGHT, null, false, null);
+        ScheduleEvent created = serviceAt(AT_END).create(MEMBER_ID, "자정 이후 일정", null, AFTER_MIDNIGHT, null, false, null);
 
         assertThat(created.getPlanDate()).isEqualTo(ACTUAL_DATE);
     }
@@ -177,18 +178,18 @@ class ScheduleServiceTest {
     void rejectsTimesOutsidePlanDateAndTheNextDay() {
         ScheduleService service = serviceAt(AT_END);
 
-        assertThatThrownBy(() -> service.create("일정", PLAN_DATE, LATE_START.minusDays(1), null, false, null))
+        assertThatThrownBy(() -> service.create(MEMBER_ID, "일정", PLAN_DATE, LATE_START.minusDays(1), null, false, null))
             .isInstanceOf(ScheduleValidationException.class);
-        assertThatThrownBy(() -> service.create("일정", PLAN_DATE, AFTER_MIDNIGHT, AFTER_MIDNIGHT.plusDays(1), false, null))
+        assertThatThrownBy(() -> service.create(MEMBER_ID, "일정", PLAN_DATE, AFTER_MIDNIGHT, AFTER_MIDNIGHT.plusDays(1), false, null))
             .isInstanceOf(ScheduleValidationException.class);
-        assertThatThrownBy(() -> service.create("일정", PLAN_DATE, AFTER_MIDNIGHT, AFTER_MIDNIGHT, false, null))
+        assertThatThrownBy(() -> service.create(MEMBER_ID, "일정", PLAN_DATE, AFTER_MIDNIGHT, AFTER_MIDNIGHT, false, null))
             .isInstanceOf(ScheduleValidationException.class);
         verifyNoInteractions(repository);
     }
 
     @Test
     void negativeVersionIsRejectedBeforeLookingUpTheSchedule() {
-        assertThatThrownBy(() -> serviceAt(AT_END).delete(1L, -1))
+        assertThatThrownBy(() -> serviceAt(AT_END).delete(MEMBER_ID, 1L, -1))
             .isInstanceOf(ScheduleValidationException.class)
             .hasMessage("일정 버전은 0 이상이어야 합니다.");
         verifyNoInteractions(repository);
@@ -197,16 +198,16 @@ class ScheduleServiceTest {
     @Test
     void staleVersionConflictsBeforeAValidDeleteDetachesLinks() {
         ScheduleEvent event = event("일정", LATE_START, null);
-        when(repository.findOneOffForUpdate(1L)).thenReturn(Optional.of(event));
+        when(repository.findOneOffForUpdate(MEMBER_ID, 1L)).thenReturn(Optional.of(event));
 
-        assertThatThrownBy(() -> serviceAt(AT_END).delete(1L, 1))
+        assertThatThrownBy(() -> serviceAt(AT_END).delete(MEMBER_ID, 1L, 1))
             .isInstanceOfSatisfying(ScheduleVersionConflictException.class,
                 conflict -> assertThat(conflict.getCurrentVersion()).isZero());
         assertThat(ReflectionTestUtils.getField(event, "deletedAtUtc")).isNull();
         verifyNoInteractions(taskLinks);
 
-        serviceAt(AT_END).delete(1L, 0);
-        verify(taskLinks).detachParents(List.of(event));
+        serviceAt(AT_END).delete(MEMBER_ID, 1L, 0);
+        verify(taskLinks).detachParents(MEMBER_ID, List.of(event));
         assertThat(event.isLinkable()).isFalse();
     }
 
@@ -215,6 +216,6 @@ class ScheduleServiceTest {
     }
 
     private ScheduleEvent event(String title, LocalDateTime startsAt, LocalDateTime endsAt) {
-        return new ScheduleEvent(title, PLAN_DATE, startsAt, endsAt, true);
+        return new ScheduleEvent(MEMBER_ID, title, PLAN_DATE, startsAt, endsAt, true);
     }
 }

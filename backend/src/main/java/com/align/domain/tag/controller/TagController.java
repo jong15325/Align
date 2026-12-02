@@ -5,6 +5,7 @@ import static com.align.common.web.PlannerHttpValues.text;
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -20,6 +21,7 @@ import com.align.domain.tag.dto.TagRequests.CreateRequest;
 import com.align.domain.tag.dto.TagRequests.RenameRequest;
 import com.align.domain.tag.dto.TagResponse;
 import com.align.domain.tag.service.TagService;
+import com.align.infra.security.MemberPrincipal;
 
 import jakarta.validation.Valid;
 
@@ -34,24 +36,29 @@ public class TagController {
     }
 
     @GetMapping
-    public List<TagResponse> findAll() {
-        return tags.findAll();
+    public List<TagResponse> findAll(@AuthenticationPrincipal MemberPrincipal principal) {
+        return tags.findAll(principal.memberId());
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public TagResponse create(@RequestBody CreateRequest request) {
-        return tags.create(text(request.name(), "태그 이름"));
+    public TagResponse create(@AuthenticationPrincipal MemberPrincipal principal,
+                              @RequestBody CreateRequest request) {
+        return tags.create(principal.memberId(), text(request.name(), "태그 이름"));
     }
 
     @PatchMapping("/{id}")
-    public TagResponse rename(@PathVariable("id") String id, @Valid @RequestBody RenameRequest request) {
-        return tags.rename(TagRequestValues.id(id), text(request.name(), "태그 이름"), request.version());
+    public TagResponse rename(@AuthenticationPrincipal MemberPrincipal principal,
+                              @PathVariable("id") String id,
+                              @Valid @RequestBody RenameRequest request) {
+        return tags.rename(principal.memberId(), TagRequestValues.id(id), text(request.name(), "태그 이름"), request.version());
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@PathVariable("id") String id, @RequestParam("version") long version) {
-        tags.delete(TagRequestValues.id(id), version);
+    public void delete(@AuthenticationPrincipal MemberPrincipal principal,
+                       @PathVariable("id") String id,
+                       @RequestParam("version") long version) {
+        tags.delete(principal.memberId(), TagRequestValues.id(id), version);
     }
 }

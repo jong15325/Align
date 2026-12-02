@@ -1,5 +1,6 @@
 package com.align.domain.routine.controller;
 
+import static com.align.support.PlannerMemberTestConfiguration.MEMBER_ID;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -11,13 +12,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.align.support.PlannerMemberTestConfiguration;
 import com.align.domain.routine.service.RoutineService;
 import com.align.domain.routine.service.RoutineService.RoutineVersionConflictException;
 
 @WebMvcTest(RoutineController.class)
+@Import(PlannerMemberTestConfiguration.class)
 class RoutineControllerTest {
 
     @Autowired
@@ -32,7 +36,7 @@ class RoutineControllerTest {
             .andExpect(status().isNoContent())
             .andExpect(content().string(""));
 
-        verify(routines).delete(7L, 2L);
+        verify(routines).delete(MEMBER_ID, 7L, 2L);
     }
 
     @Test
@@ -52,7 +56,7 @@ class RoutineControllerTest {
 
     @Test
     void deleteReportsTheCurrentVersionWhenTheRequestIsStale() throws Exception {
-        doThrow(new RoutineVersionConflictException(3L)).when(routines).delete(7L, 2L);
+        doThrow(new RoutineVersionConflictException(3L)).when(routines).delete(MEMBER_ID, 7L, 2L);
 
         mvc.perform(delete("/api/routines/7").param("version", "2"))
             .andExpect(status().isConflict())

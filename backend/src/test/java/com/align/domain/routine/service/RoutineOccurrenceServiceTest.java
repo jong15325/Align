@@ -1,5 +1,6 @@
 package com.align.domain.routine.service;
 
+import static com.align.support.PlannerMemberTestConfiguration.MEMBER_ID;
 import static com.align.domain.routine.entity.RoutineRule.Weekday.MON;
 import static com.align.domain.routine.entity.RoutineRule.Weekday.TUE;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -62,30 +63,31 @@ class RoutineOccurrenceServiceTest {
     @BeforeEach
     void setUp() {
         service = new RoutineOccurrenceService(routines, events, schedules, tags, entityManager);
-        routine = new Routine(MONDAY);
+        routine = new Routine(MEMBER_ID, MONDAY);
         ReflectionTestUtils.setField(routine, "id", 10L);
-        movedMonday = ScheduleEvent.occurrence(10L, 30L, "월요일", MONDAY, null, null, false);
+        movedMonday = ScheduleEvent.occurrence(MEMBER_ID, 10L, 30L, "월요일", MONDAY, null, null, false);
         movedMonday.editOccurrence("화요일로 이동", TUESDAY, null, null, false, false);
     }
 
     @Test
     void generationUsesOriginalDatesAndKeepsMovedAndRegularOccurrenceSeparate() {
-        RoutineRule rule = new RoutineRule(10L, MONDAY, "기본 회차", MON.mask() | TUE.mask(), null, null, false);
+        RoutineRule rule = new RoutineRule(MEMBER_ID, 10L, MONDAY, "기본 회차", MON.mask() | TUE.mask(), null, null, false);
         ReflectionTestUtils.setField(rule, "id", 30L);
         List<ScheduleEvent> storedEvents = new ArrayList<>(List.of(movedMonday));
-        when(routines.findForUpdateBetween(MONDAY, TUESDAY)).thenReturn(List.of(routine));
+        when(routines.findForUpdateBetween(MEMBER_ID, MONDAY, TUESDAY)).thenReturn(List.of(routine));
         when(routines.calendarForUpdate(routine)).thenReturn(new RoutineCalendar(routine, List.of(rule), List.of()));
-        when(events.findOccurrencesForUpdateBetween(10L, MONDAY, TUESDAY)).thenReturn(storedEvents);
+        when(events.findOccurrencesForUpdateBetween(MEMBER_ID, 10L, MONDAY, TUESDAY)).thenReturn(storedEvents);
         when(events.save(any(ScheduleEvent.class))).thenAnswer(invocation -> {
             ScheduleEvent created = invocation.getArgument(0);
             storedEvents.add(created);
             return created;
         });
 
-        service.ensureRange(MONDAY, TUESDAY);
-        service.ensureRange(MONDAY, TUESDAY);
+        service.ensureRange(MEMBER_ID, MONDAY, TUESDAY);
+        service.ensureRange(MEMBER_ID, MONDAY, TUESDAY);
 
         verify(events, times(1)).save(any(ScheduleEvent.class));
+        assertThat(storedEvents).extracting(ScheduleEvent::getMemberId).containsOnly(MEMBER_ID);
         assertThat(storedEvents).extracting(ScheduleEvent::getPlanDate).containsExactly(TUESDAY, TUESDAY);
         assertThat(storedEvents).extracting(ScheduleEvent::getOriginalPlanDate).containsExactly(MONDAY, TUESDAY);
         assertThat(storedEvents.getLast().getStartsAt()).isNull();
@@ -94,15 +96,15 @@ class RoutineOccurrenceServiceTest {
     @Test
     void applyForwardUsesMovedOccurrencesOriginalDateAndBothVersions() {
         ReflectionTestUtils.setField(movedMonday, "version", 5L);
-        when(events.findRoutineIdOfOccurrence(100L)).thenReturn(Optional.of(10L));
-        when(routines.findForUpdate(10L)).thenReturn(routine);
-        when(events.findVisibleOccurrenceForUpdate(100L)).thenReturn(Optional.of(movedMonday));
+        when(events.findRoutineIdOfOccurrence(MEMBER_ID, 100L)).thenReturn(Optional.of(10L));
+        when(routines.findForUpdate(MEMBER_ID, 10L)).thenReturn(routine);
+        when(events.findVisibleOccurrenceForUpdate(MEMBER_ID, 100L)).thenReturn(Optional.of(movedMonday));
         RuleInput rule = new RuleInput("새 규칙", List.of(MON), null, null, false);
 
-        assertThatThrownBy(() -> service.applyForward(100L, 4, 9, rule))
+        assertThatThrownBy(() -> service.applyForward(MEMBER_ID, 100L, 4, 9, rule))
             .isInstanceOfSatisfying(ScheduleVersionConflictException.class,
                 conflict -> assertThat(conflict.getCurrentVersion()).isEqualTo(5L));
-        service.applyForward(100L, 5, 9, rule);
+        service.applyForward(MEMBER_ID, 100L, 5, 9, rule);
 
         verify(routines).changeRule(routine, MONDAY, 9, rule);
         verifyNoInteractions(schedules);
@@ -110,30 +112,30 @@ class RoutineOccurrenceServiceTest {
 
     @Test
     void omittedTagsKeepInheritanceAndAnEmptyListRecordsAnOverride() {
-        when(events.findRoutineIdOfOccurrence(100L)).thenReturn(Optional.of(10L));
-        when(routines.findForUpdate(10L)).thenReturn(routine);
-        when(events.findVisibleOccurrenceForUpdate(100L)).thenReturn(Optional.of(movedMonday));
+        when(events.findRoutineIdOfOccurrence(MEMBER_ID, 100L)).thenReturn(Optional.of(10L));
+        when(routines.findForUpdate(MEMBER_ID, 10L)).thenReturn(routine);
+        when(events.findVisibleOccurrenceForUpdate(MEMBER_ID, 100L)).thenReturn(Optional.of(movedMonday));
 
-        service.edit(100L, "이동한 회차", TUESDAY, null, null, false, false, 0, null);
+        service.edit(MEMBER_ID, 100L, "이동한 회차", TUESDAY, null, null, false, false, 0, null);
 
         assertThat(movedMonday.isTagsOverridden()).isFalse();
         verifyNoInteractions(tags, entityManager);
 
-        service.edit(100L, "이동한 회차", TUESDAY, null, null, false, false, 0, List.of());
+        service.edit(MEMBER_ID, 100L, "이동한 회차", TUESDAY, null, null, false, false, 0, List.of());
 
         assertThat(movedMonday.isTagsOverridden()).isTrue();
-        verify(tags).replaceScheduleTags(100L, List.of());
+        verify(tags).replaceScheduleTags(MEMBER_ID, 100L, List.of());
     }
 
     @Test
     void changingOnlyPreviouslyOverriddenTagsIncrementsOccurrenceVersion() {
         movedMonday.overrideTags();
-        when(events.findRoutineIdOfOccurrence(100L)).thenReturn(Optional.of(10L));
-        when(routines.findForUpdate(10L)).thenReturn(routine);
-        when(events.findVisibleOccurrenceForUpdate(100L)).thenReturn(Optional.of(movedMonday));
-        when(tags.replaceScheduleTags(100L, List.of(7L))).thenReturn(true);
+        when(events.findRoutineIdOfOccurrence(MEMBER_ID, 100L)).thenReturn(Optional.of(10L));
+        when(routines.findForUpdate(MEMBER_ID, 10L)).thenReturn(routine);
+        when(events.findVisibleOccurrenceForUpdate(MEMBER_ID, 100L)).thenReturn(Optional.of(movedMonday));
+        when(tags.replaceScheduleTags(MEMBER_ID, 100L, List.of(7L))).thenReturn(true);
 
-        service.edit(100L, "화요일로 이동", TUESDAY, null, null, false, false, 0, List.of(7L));
+        service.edit(MEMBER_ID, 100L, "화요일로 이동", TUESDAY, null, null, false, false, 0, List.of(7L));
 
         verify(entityManager).lock(movedMonday, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
     }

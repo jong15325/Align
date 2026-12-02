@@ -19,7 +19,7 @@ type AllRoutesProps = ViewsProps
 const { authenticatedEntryPath } = appConfig
 
 const AllRoutes = (props: AllRoutesProps) => {
-    const { user } = useAuth()
+    const { authority } = useAuth()
 
     return (
         <Routes>
@@ -34,7 +34,7 @@ const AllRoutes = (props: AllRoutesProps) => {
                         path={route.path}
                         element={
                             <AuthorityGuard
-                                userAuthority={user.authority}
+                                userAuthority={authority}
                                 authority={route.authority}
                             >
                                 <PageContainer {...props} {...route.meta}>

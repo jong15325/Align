@@ -13,7 +13,7 @@ public class TaskTag extends TagAssignment {
     protected TaskTag() {
     }
 
-    public TaskTag(long taskId, long tagId) {
-        super(taskId, tagId);
+    public TaskTag(long memberId, long taskId, long tagId) {
+        super(memberId, taskId, tagId);
     }
 }

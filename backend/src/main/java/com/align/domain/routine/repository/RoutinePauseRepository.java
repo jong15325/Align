@@ -16,13 +16,18 @@ public interface RoutinePauseRepository extends JpaRepository<RoutinePause, Long
 
     @Query("""
         select pause from RoutinePause pause
-        where pause.resumedOn is null or (pause.resumedOn > :from and pause.resumedOn > pause.pausedFrom)
+        where pause.memberId = :memberId
+            and (pause.resumedOn is null or (pause.resumedOn > :from and pause.resumedOn > pause.pausedFrom))
         """)
-    List<RoutinePause> findRecentAndUpcomingPauses(@Param("from") LocalDate from);
+    List<RoutinePause> findRecentAndUpcomingPauses(@Param("memberId") long memberId, @Param("from") LocalDate from);
 
-    List<RoutinePause> findByRoutineId(long routineId);
+    List<RoutinePause> findByMemberIdAndRoutineId(long memberId, long routineId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select pause from RoutinePause pause where pause.routineId = :routineId order by pause.id")
-    List<RoutinePause> findPausesForUpdate(@Param("routineId") long routineId);
+    @Query("""
+        select pause from RoutinePause pause
+        where pause.memberId = :memberId and pause.routineId = :routineId
+        order by pause.id
+        """)
+    List<RoutinePause> findPausesForUpdate(@Param("memberId") long memberId, @Param("routineId") long routineId);
 }
