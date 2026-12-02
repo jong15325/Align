@@ -6,6 +6,7 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.align.domain.member.dto.MemberResponse;
@@ -59,6 +60,11 @@ public class MemberService implements UserDetailsService {
             .orElseThrow(() -> new UsernameNotFoundException("아이디를 찾을 수 없습니다."));
         return new MemberPrincipal(member.getId(), member.getLoginId(), member.getName(), member.getPasswordHash(),
             member.isActive());
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockForScheduleShare(long memberId) {
+        members.findForUpdate(memberId).orElseThrow(() -> new UsernameNotFoundException("회원을 찾을 수 없습니다."));
     }
 
     public static class LoginIdConflictException extends RuntimeException {

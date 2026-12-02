@@ -39,6 +39,7 @@ public class SecurityConfiguration {
             .authorizeHttpRequests(requests -> requests
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/actuator/health").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/public/schedule-shares/{token}").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/sign-up", "/api/auth/sign-in").permitAll()
                 .anyRequest().authenticated())
             .exceptionHandling(errors -> errors
