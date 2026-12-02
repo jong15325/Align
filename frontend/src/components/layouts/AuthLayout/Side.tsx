@@ -5,7 +5,7 @@ import type { CommonProps } from '@/@types/common'
 const Side = ({ children }: CommonProps) => (
     <main className="flex flex-1 bg-gray-50 p-4 dark:bg-gray-900 sm:p-6 lg:bg-white lg:dark:bg-gray-800">
         <div className="flex min-w-0 flex-1 flex-col items-center">
-            <div className="my-auto w-full max-w-md py-4 lg:max-w-[400px] lg:px-4">
+            <div className="my-auto w-full max-w-md py-4 max-sm:max-w-[calc(var(--container-phone)-2rem)] lg:max-w-[400px] lg:px-4">
                 <div className="mb-5 flex items-center gap-2.5 lg:hidden">
                     <span className="flex size-9 items-center justify-center rounded-xl bg-primary text-neutral">
                         <TbCalendarCheck

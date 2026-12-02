@@ -34,6 +34,9 @@
   .planner-dialog {
     @apply w-full max-w-full shrink-0;
     margin-block: auto;
+    @variant max-sm {
+      max-width: min(100%, calc(var(--container-phone) - 2rem));
+    }
   }
 
   .dialog-content.planner-dialog-content {
