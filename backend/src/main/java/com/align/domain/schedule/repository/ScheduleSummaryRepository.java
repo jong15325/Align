@@ -26,18 +26,18 @@ public class ScheduleSummaryRepository {
         this.queryFactory = new JPAQueryFactory(entityManager);
     }
 
-    public ScheduleEvent findNow() {
+    public ScheduleEvent findNow(long memberId) {
         return queryFactory.selectFrom(scheduleEvent)
-            .where(visible(), scheduleEvent.status.eq(ScheduleStatus.IN_PROGRESS))
+            .where(visible(memberId), scheduleEvent.status.eq(ScheduleStatus.IN_PROGRESS))
             .orderBy(scheduleEvent.startedAtUtc.desc().nullsLast(), scheduleEvent.startsAt.asc().nullsLast(),
                 scheduleEvent.id.asc())
             .fetchFirst();
     }
 
-    public ScheduleEvent findNext(LocalDate today, LocalDateTime nowLocal) {
+    public ScheduleEvent findNext(long memberId, LocalDate today, LocalDateTime nowLocal) {
         return queryFactory.selectFrom(scheduleEvent)
             .where(
-                visible(),
+                visible(memberId),
                 scheduleEvent.status.eq(ScheduleStatus.SCHEDULED),
                 scheduleEvent.startsAt.gt(nowLocal),
                 scheduleEvent.planDate.eq(today).or(
@@ -50,17 +50,18 @@ public class ScheduleSummaryRepository {
             .fetchFirst();
     }
 
-    public List<ScheduleWeekItem> findWeekItems(LocalDate from, LocalDate to) {
+    public List<ScheduleWeekItem> findWeekItems(long memberId, LocalDate from, LocalDate to) {
         return queryFactory.select(Projections.constructor(ScheduleWeekItem.class,
                 scheduleEvent.id, scheduleEvent.routineId, scheduleEvent.title, scheduleEvent.planDate, scheduleEvent.startsAt,
                 scheduleEvent.endsAt, scheduleEvent.completedAtUtc, scheduleEvent.status))
             .from(scheduleEvent)
-            .where(visible(), scheduleEvent.planDate.between(from, to))
+            .where(visible(memberId), scheduleEvent.planDate.between(from, to))
             .fetch();
     }
 
-    private BooleanExpression visible() {
-        return scheduleEvent.deletedAtUtc.isNull()
+    private BooleanExpression visible(long memberId) {
+        return scheduleEvent.memberId.eq(memberId)
+            .and(scheduleEvent.deletedAtUtc.isNull())
             .and(scheduleEvent.suppressed.isFalse());
     }
 }

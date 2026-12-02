@@ -51,13 +51,13 @@ public class TaskLinkService {
     }
 
     @Transactional(readOnly = true)
-    public Map<Long, List<LinkedTaskResponse>> linkedTasksByParent(List<Long> parentIds) {
+    public Map<Long, List<LinkedTaskResponse>> linkedTasksByParent(long memberId, List<Long> parentIds) {
         if (parentIds.isEmpty()) {
             return Map.of();
         }
-        Map<Long, List<Task>> byParent = links.findActiveTasks(parentIds);
+        Map<Long, List<Task>> byParent = links.findActiveTasks(memberId, parentIds);
         List<Long> taskIds = byParent.values().stream().flatMap(Collection::stream).map(Task::getId).distinct().toList();
-        Map<Long, List<TagResponse>> taskTags = tags.findTaskTags(taskIds);
+        Map<Long, List<TagResponse>> taskTags = tags.findTaskTags(memberId, taskIds);
         Map<Long, List<LinkedTaskResponse>> responses = new LinkedHashMap<>();
         byParent.forEach((parentId, linkedTasks) -> responses.put(parentId, linkedTasks.stream()
             .map(task -> LinkedTaskResponse.from(task, taskTags.getOrDefault(task.getId(), List.of()))).toList()));
@@ -66,18 +66,18 @@ public class TaskLinkService {
 
     // The caller holds the relevant routine and parent locks in a READ_COMMITTED transaction.
     @Transactional(propagation = Propagation.MANDATORY)
-    public void detachParents(List<ScheduleEvent> parents) {
+    public void detachParents(long memberId, List<ScheduleEvent> parents) {
         if (parents.isEmpty()) {
             return;
         }
         Map<Long, ScheduleEvent> orderedParents = new TreeMap<>();
         parents.forEach(parent -> orderedParents.put(parent.getId(), parent));
-        List<Task> lockedTasks = links.findTaskIds(orderedParents.keySet()).stream()
-            .map(tasks::findActiveForUpdate).flatMap(Optional::stream).toList();
+        List<Task> lockedTasks = links.findTaskIds(memberId, orderedParents.keySet()).stream()
+            .map(id -> tasks.findActiveForUpdate(memberId, id)).flatMap(Optional::stream).toList();
         if (lockedTasks.isEmpty()) {
             return;
         }
-        Map<Long, List<Long>> current = links.findParentIdsByTaskIds(lockedTasks.stream().map(Task::getId).toList());
+        Map<Long, List<Long>> current = links.findParentIdsByTaskIds(memberId, lockedTasks.stream().map(Task::getId).toList());
         var changedParents = new TreeSet<Long>();
         for (Task task : lockedTasks) {
             List<Long> allParentIds = current.getOrDefault(task.getId(), List.of());
@@ -85,7 +85,7 @@ public class TaskLinkService {
             if (removed.isEmpty()) {
                 continue;
             }
-            links.remove(task.getId(), removed);
+            links.remove(memberId, task.getId(), removed);
             changedParents.addAll(removed);
             if (removed.size() == allParentIds.size()) {
                 ScheduleEvent last = removed.stream().map(orderedParents::get)
@@ -99,30 +99,30 @@ public class TaskLinkService {
         tasks.flush();
     }
 
-    List<Long> parentIds(long taskId) {
-        return links.findParentIds(taskId);
+    List<Long> parentIds(long memberId, long taskId) {
+        return links.findParentIds(memberId, taskId);
     }
 
-    Map<Long, List<ScheduleEvent>> visibleParents(Collection<Long> taskIds) {
-        return taskIds.isEmpty() ? Map.of() : links.findVisibleParents(taskIds);
+    Map<Long, List<ScheduleEvent>> visibleParents(long memberId, Collection<Long> taskIds) {
+        return taskIds.isEmpty() ? Map.of() : links.findVisibleParents(memberId, taskIds);
     }
 
-    Map<Long, ScheduleEvent> lockParents(List<Long> previous, Collection<Long> requested) {
+    Map<Long, ScheduleEvent> lockParents(long memberId, List<Long> previous, Collection<Long> requested) {
         List<Long> ids = Stream.concat(previous.stream(), requested.stream()).distinct().sorted().toList();
-        ids.stream().map(schedules::findRoutineIdOfOccurrence).flatMap(Optional::stream)
-            .distinct().sorted().forEach(routines::findForUpdate);
+        ids.stream().map(id -> schedules.findRoutineIdOfOccurrence(memberId, id)).flatMap(Optional::stream)
+            .distinct().sorted().forEach(id -> routines.findForUpdate(memberId, id));
         Map<Long, ScheduleEvent> parents = new LinkedHashMap<>();
         for (long id : ids) {
-            schedules.findForUpdate(id).ifPresent(parent -> parents.put(id, parent));
+            schedules.findForUpdate(memberId, id).ifPresent(parent -> parents.put(id, parent));
         }
         return parents;
     }
 
-    boolean replace(long taskId, List<Long> previous, Collection<Long> requested, Map<Long, ScheduleEvent> parents) {
+    boolean replace(long memberId, long taskId, List<Long> previous, Collection<Long> requested, Map<Long, ScheduleEvent> parents) {
         List<Long> removed = previous.stream().filter(id -> !requested.contains(id)).toList();
         List<Long> added = requested.stream().filter(id -> !previous.contains(id)).toList();
-        links.remove(taskId, removed);
-        links.add(taskId, added);
+        links.remove(memberId, taskId, removed);
+        links.add(memberId, taskId, added);
         Stream.concat(removed.stream(), added.stream()).sorted().map(parents::get)
             .filter(Objects::nonNull).forEach(this::forceIncrement);
         return !removed.isEmpty() || !added.isEmpty();

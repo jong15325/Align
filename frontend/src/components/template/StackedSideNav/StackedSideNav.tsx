@@ -10,7 +10,7 @@ import StackedSideNavSecondary from './StackedSideNavSecondary'
 import useResponsive from '@/utils/hooks/useResponsive'
 import { useThemeStore } from '@/store/themeStore'
 import { useRouteKeyStore } from '@/store/routeKeyStore'
-import { useSessionUser } from '@/store/authStore'
+import { useAuth } from '@/auth'
 import navigationConfig from '@/configs/navigation.config'
 import appConfig from '@/configs/app.config'
 import isEmpty from 'lodash/isEmpty'
@@ -36,7 +36,7 @@ const StackedSideNav = ({
 
     const currentRouteKey = useRouteKeyStore((state) => state.currentRouteKey)
 
-    const userAuthority = useSessionUser((state) => state.user.authority)
+    const { authority: userAuthority } = useAuth()
 
     const { larger } = useResponsive()
 
@@ -86,7 +86,7 @@ const StackedSideNav = ({
                         mode={mode}
                         direction={direction}
                         navigationTree={navigationConfig}
-                        userAuthority={userAuthority || []}
+                        userAuthority={userAuthority}
                         selectedMenu={selectedMenu}
                         t={t as TraslationFn}
                         onChange={handleChange}
@@ -114,7 +114,7 @@ const StackedSideNav = ({
                                 routeKey={currentRouteKey}
                                 direction={direction}
                                 translationSetup={translationSetup}
-                                userAuthority={userAuthority || []}
+                                userAuthority={userAuthority}
                                 onCollapse={handleCollpase}
                             />
                         )}

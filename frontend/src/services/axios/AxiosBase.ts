@@ -1,29 +1,40 @@
 import axios from 'axios'
-import AxiosResponseIntrceptorErrorCallback from './AxiosResponseIntrceptorErrorCallback'
-import AxiosRequestIntrceptorConfigCallback from './AxiosRequestIntrceptorConfigCallback'
 import appConfig from '@/configs/app.config'
-import type { AxiosError } from 'axios'
+import { resetSession, useSession } from '@/store/authStore'
 
 const AxiosBase = axios.create({
     timeout: 60000,
     baseURL: appConfig.apiPrefix,
 })
 
-AxiosBase.interceptors.request.use(
-    (config) => {
-        return AxiosRequestIntrceptorConfigCallback(config)
-    },
-    (error) => {
-        return Promise.reject(error)
-    },
-)
+type CsrfToken = { headerName: string; token: string }
 
-AxiosBase.interceptors.response.use(
-    (response) => response,
-    (error: AxiosError) => {
-        AxiosResponseIntrceptorErrorCallback(error)
-        return Promise.reject(error)
-    },
-)
+const csrfTokens = new WeakMap<AbortSignal, Promise<CsrfToken>>()
+
+export function getCsrfToken(signal: AbortSignal) {
+    const existing = csrfTokens.get(signal)
+    if (existing) return existing
+    const pending = AxiosBase.get<CsrfToken>('/auth/csrf', { signal })
+        .then(({ data }) => data)
+        .catch((error: unknown) => {
+            csrfTokens.delete(signal)
+            throw error
+        })
+    csrfTokens.set(signal, pending)
+    return pending
+}
+
+AxiosBase.interceptors.response.use(undefined, (error: unknown) => {
+    if (axios.isAxiosError(error)) {
+        const { member, requests } = useSession.getState()
+        const status = error.response?.status
+        if (error.config?.signal === requests.signal) {
+            if (status === 403) csrfTokens.delete(requests.signal)
+            if (member && status === 401) resetSession('ready')
+            if (member && status === 403) resetSession('checking')
+        }
+    }
+    return Promise.reject(error)
+})
 
 export default AxiosBase

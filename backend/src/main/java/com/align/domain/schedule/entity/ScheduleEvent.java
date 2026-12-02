@@ -21,6 +21,9 @@ import jakarta.persistence.Version;
 @Table(name = "schedule_event")
 public class ScheduleEvent {
 
+    @Column(name = "member_id", nullable = false, updatable = false)
+    private long memberId;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -82,8 +85,9 @@ public class ScheduleEvent {
     protected ScheduleEvent() {
     }
 
-    public ScheduleEvent(String title, LocalDate planDate, LocalDateTime startsAt, LocalDateTime endsAt,
+    public ScheduleEvent(long memberId, String title, LocalDate planDate, LocalDateTime startsAt, LocalDateTime endsAt,
                          boolean autoStart) {
+        this.memberId = memberId;
         this.title = title;
         this.planDate = planDate;
         this.startsAt = startsAt;
@@ -92,9 +96,9 @@ public class ScheduleEvent {
         this.status = ScheduleStatus.SCHEDULED;
     }
 
-    public static ScheduleEvent occurrence(long routineId, long ruleId, String title, LocalDate planDate,
+    public static ScheduleEvent occurrence(long memberId, long routineId, long ruleId, String title, LocalDate planDate,
                                            LocalDateTime startsAt, LocalDateTime endsAt, boolean autoStart) {
-        ScheduleEvent event = new ScheduleEvent(title, planDate, startsAt, endsAt, autoStart);
+        ScheduleEvent event = new ScheduleEvent(memberId, title, planDate, startsAt, endsAt, autoStart);
         event.routineId = routineId;
         event.originalPlanDate = planDate;
         event.routineRuleId = ruleId;
@@ -167,6 +171,10 @@ public class ScheduleEvent {
 
     public void delete(LocalDateTime nowUtc) {
         deletedAtUtc = nowUtc;
+    }
+
+    public long getMemberId() {
+        return memberId;
     }
 
     public Long getId() {

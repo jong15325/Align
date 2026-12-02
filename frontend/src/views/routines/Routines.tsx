@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { HiPlus } from 'react-icons/hi'
 import useSWR, { useSWRConfig } from 'swr'
 import { useSearchParams } from 'react-router'
+import PageAddButton from '@/components/shared/planner/PageAddButton'
 import PlannerBadge from '@/components/shared/planner/PlannerBadge'
 import PlannerButton from '@/components/shared/planner/PlannerButton'
 import type { PlannerTone } from '@/components/shared/planner/plannerTone'
@@ -252,24 +252,19 @@ const Routines = () => {
     return (
         <section
             aria-labelledby={headingId}
-            className="flex min-w-0 flex-col gap-4 pb-6"
+            className="planner-page-add-space flex min-w-0 flex-col gap-4 pb-6"
         >
             <header className="flex flex-wrap items-center justify-between gap-3">
                 <h1 id={headingId} className="text-2xl font-bold" tabIndex={-1}>
                     반복 루틴
                 </h1>
-                <PlannerButton
-                    type="button"
-                    variant="solid"
-                    tone="accent"
-                    icon={<HiPlus aria-hidden="true" />}
-                    aria-haspopup="dialog"
+                <PageAddButton
+                    label="루틴 추가"
+                    desktopLabel="루틴 추가"
                     onClick={(event) =>
                         open({ action: 'create' }, event.currentTarget)
                     }
-                >
-                    루틴 추가
-                </PlannerButton>
+                />
             </header>
             <div className="flex flex-wrap items-start gap-2">
                 <TagFilter

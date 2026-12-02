@@ -15,18 +15,18 @@ public interface RoutineRuleRepository extends JpaRepository<RoutineRule, Long> 
 
     @Query("""
         select rule from RoutineRule rule
-        where rule.supersededAtUtc is null
+        where rule.memberId = :memberId and rule.supersededAtUtc is null
         order by rule.effectiveFrom desc, rule.id desc
         """)
-    List<RoutineRule> findCurrentRules();
+    List<RoutineRule> findCurrentRules(@Param("memberId") long memberId);
 
-    List<RoutineRule> findByRoutineIdAndSupersededAtUtcIsNullOrderByEffectiveFromDescIdDesc(long routineId);
+    List<RoutineRule> findByMemberIdAndRoutineIdAndSupersededAtUtcIsNullOrderByEffectiveFromDescIdDesc(long memberId, long routineId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
         select rule from RoutineRule rule
-        where rule.routineId = :routineId and rule.supersededAtUtc is null
+        where rule.memberId = :memberId and rule.routineId = :routineId and rule.supersededAtUtc is null
         order by rule.effectiveFrom desc, rule.id desc
         """)
-    List<RoutineRule> findCurrentRulesForUpdate(@Param("routineId") long routineId);
+    List<RoutineRule> findCurrentRulesForUpdate(@Param("memberId") long memberId, @Param("routineId") long routineId);
 }

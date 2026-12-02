@@ -15,6 +15,9 @@ import jakarta.persistence.Version;
 @Table(name = "routine")
 public class Routine {
 
+    @Column(name = "member_id", nullable = false, updatable = false)
+    private long memberId;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -35,7 +38,8 @@ public class Routine {
     protected Routine() {
     }
 
-    public Routine(LocalDate startsOn) {
+    public Routine(long memberId, LocalDate startsOn) {
+        this.memberId = memberId;
         this.startsOn = startsOn;
     }
 
@@ -53,6 +57,10 @@ public class Routine {
 
     public void delete(LocalDateTime nowUtc) {
         deletedAtUtc = nowUtc;
+    }
+
+    public long getMemberId() {
+        return memberId;
     }
 
     public Long getId() {

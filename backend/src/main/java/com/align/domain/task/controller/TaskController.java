@@ -11,6 +11,7 @@ import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.util.StringUtils;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -33,6 +34,7 @@ import com.align.domain.task.dto.TaskResponse;
 import com.align.domain.task.service.TaskService;
 import com.align.domain.task.service.TaskService.FallbackLink;
 import com.align.domain.task.service.TaskService.TaskValidationException;
+import com.align.infra.security.MemberPrincipal;
 
 import jakarta.validation.Valid;
 
@@ -47,39 +49,47 @@ public class TaskController {
     }
 
     @GetMapping
-    public List<TaskResponse> findTasks(@RequestParam(name = "completed", required = false) String completed,
+    public List<TaskResponse> findTasks(@AuthenticationPrincipal MemberPrincipal principal,
+                                        @RequestParam(name = "completed", required = false) String completed,
                                         @RequestParam(name = "tagId", required = false) String tagId) {
         Boolean filter = StringUtils.hasLength(completed) ? booleanValue(completed, "완료 여부") : null;
-        return service.findByCompletion(filter, TagRequestValues.id(tagId));
+        return service.findByCompletion(principal.memberId(), filter, TagRequestValues.id(tagId));
     }
 
     @GetMapping("/{id}")
-    public TaskResponse findTask(@PathVariable("id") long id) {
-        return service.findById(id);
+    public TaskResponse findTask(@AuthenticationPrincipal MemberPrincipal principal, @PathVariable("id") long id) {
+        return service.findById(principal.memberId(), id);
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public TaskResponse create(@RequestBody TaskCreateRequest request) {
-        return service.create(text(request.title(), "할 일 제목"), date(request.planDate(), "계획 날짜"),
+    public TaskResponse create(@AuthenticationPrincipal MemberPrincipal principal,
+                               @RequestBody TaskCreateRequest request) {
+        return service.create(principal.memberId(), text(request.title(), "할 일 제목"), date(request.planDate(), "계획 날짜"),
             strictMinuteDateTime(request.startsAt(), "시작 시각"), strictMinuteDateTime(request.endsAt(), "종료 시각"),
             TagRequestValues.ids(request.tagIds()));
     }
 
     @PatchMapping("/{id}")
-    public TaskResponse edit(@PathVariable("id") long id, @Valid @RequestBody TaskEditRequest request) {
-        return service.edit(id, text(request.title(), "할 일 제목"), TagRequestValues.ids(request.tagIds()), request.version());
+    public TaskResponse edit(@AuthenticationPrincipal MemberPrincipal principal,
+                             @PathVariable("id") long id,
+                             @Valid @RequestBody TaskEditRequest request) {
+        return service.edit(principal.memberId(), id, text(request.title(), "할 일 제목"), TagRequestValues.ids(request.tagIds()), request.version());
     }
 
     @PatchMapping("/{id}/completion")
-    public TaskResponse changeCompletion(@PathVariable("id") long id, @Valid @RequestBody TaskCompletionRequest request) {
-        return service.changeCompletion(id, request.completed(), request.version());
+    public TaskResponse changeCompletion(@AuthenticationPrincipal MemberPrincipal principal,
+                                         @PathVariable("id") long id,
+                                         @Valid @RequestBody TaskCompletionRequest request) {
+        return service.changeCompletion(principal.memberId(), id, request.completed(), request.version());
     }
 
     @PutMapping("/{id}/placement")
-    public TaskResponse changePlacement(@PathVariable("id") long id, @Valid @RequestBody TaskPlacementRequest request) {
+    public TaskResponse changePlacement(@AuthenticationPrincipal MemberPrincipal principal,
+                                        @PathVariable("id") long id,
+                                        @Valid @RequestBody TaskPlacementRequest request) {
         TaskParentRequest fallback = request.fallbackLink();
-        return service.changePlacement(id, request.placementMode(), date(request.planDate(), "계획 날짜"),
+        return service.changePlacement(principal.memberId(), id, request.placementMode(), date(request.planDate(), "계획 날짜"),
             strictMinuteDateTime(request.startsAt(), "시작 시각"), strictMinuteDateTime(request.endsAt(), "종료 시각"),
             request.version(), text(request.title(), "할 일 제목"), TagRequestValues.ids(request.tagIds()), parentVersions(request.links()),
             fallback == null ? null : new FallbackLink(parentId(fallback), fallback.version()));
@@ -87,11 +97,13 @@ public class TaskController {
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@PathVariable("id") long id, @RequestParam(name = "version", required = false) Long version) {
+    public void delete(@AuthenticationPrincipal MemberPrincipal principal,
+                       @PathVariable("id") long id,
+                       @RequestParam(name = "version", required = false) Long version) {
         if (version == null || version < 0) {
             throw new TaskValidationException("할 일 버전은 0 이상이어야 합니다.");
         }
-        service.delete(id, version);
+        service.delete(principal.memberId(), id, version);
     }
 
     private static Map<Long, Long> parentVersions(List<TaskParentRequest> links) {

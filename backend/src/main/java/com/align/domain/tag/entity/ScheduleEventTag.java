@@ -13,7 +13,7 @@ public class ScheduleEventTag extends TagAssignment {
     protected ScheduleEventTag() {
     }
 
-    public ScheduleEventTag(long eventId, long tagId) {
-        super(eventId, tagId);
+    public ScheduleEventTag(long memberId, long eventId, long tagId) {
+        super(memberId, eventId, tagId);
     }
 }

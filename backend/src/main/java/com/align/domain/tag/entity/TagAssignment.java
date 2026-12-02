@@ -12,6 +12,9 @@ import jakarta.persistence.MappedSuperclass;
 @IdClass(TagAssignment.Key.class)
 public abstract class TagAssignment {
 
+    @Column(name = "member_id", nullable = false, updatable = false)
+    private long memberId;
+
     @Id
     private Long ownerId;
 
@@ -22,7 +25,8 @@ public abstract class TagAssignment {
     protected TagAssignment() {
     }
 
-    protected TagAssignment(long ownerId, long tagId) {
+    protected TagAssignment(long memberId, long ownerId, long tagId) {
+        this.memberId = memberId;
         this.ownerId = ownerId;
         this.tagId = tagId;
     }

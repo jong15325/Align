@@ -12,6 +12,9 @@ import jakarta.persistence.Version;
 @Table(name = "tag")
 public class Tag {
 
+    @Column(name = "member_id", nullable = false, updatable = false)
+    private long memberId;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -29,7 +32,8 @@ public class Tag {
     protected Tag() {
     }
 
-    public Tag(String name, String nameKey) {
+    public Tag(long memberId, String name, String nameKey) {
+        this.memberId = memberId;
         rename(name, nameKey);
     }
 

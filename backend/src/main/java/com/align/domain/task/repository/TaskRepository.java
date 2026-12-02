@@ -13,9 +13,12 @@ import jakarta.persistence.LockModeType;
 
 public interface TaskRepository extends JpaRepository<Task, Long> {
 
-    Optional<Task> findByIdAndDeletedAtUtcIsNull(long id);
+    Optional<Task> findByMemberIdAndIdAndDeletedAtUtcIsNull(long memberId, long id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select task from Task task where task.id = :id and task.deletedAtUtc is null")
-    Optional<Task> findActiveForUpdate(@Param("id") long id);
+    @Query("""
+        select task from Task task
+        where task.memberId = :memberId and task.id = :id and task.deletedAtUtc is null
+        """)
+    Optional<Task> findActiveForUpdate(@Param("memberId") long memberId, @Param("id") long id);
 }

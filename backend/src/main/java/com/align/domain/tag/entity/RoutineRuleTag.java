@@ -13,7 +13,7 @@ public class RoutineRuleTag extends TagAssignment {
     protected RoutineRuleTag() {
     }
 
-    public RoutineRuleTag(long ruleId, long tagId) {
-        super(ruleId, tagId);
+    public RoutineRuleTag(long memberId, long ruleId, long tagId) {
+        super(memberId, ruleId, tagId);
     }
 }

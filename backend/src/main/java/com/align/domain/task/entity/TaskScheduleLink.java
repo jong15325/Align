@@ -14,6 +14,9 @@ import jakarta.persistence.Table;
 @IdClass(TaskScheduleLink.Key.class)
 public class TaskScheduleLink {
 
+    @Column(name = "member_id", nullable = false, updatable = false)
+    private long memberId;
+
     @Id
     @Column(name = "task_id", nullable = false)
     private Long taskId;
@@ -25,7 +28,8 @@ public class TaskScheduleLink {
     protected TaskScheduleLink() {
     }
 
-    public TaskScheduleLink(long taskId, long scheduleEventId) {
+    public TaskScheduleLink(long memberId, long taskId, long scheduleEventId) {
+        this.memberId = memberId;
         this.taskId = taskId;
         this.scheduleEventId = scheduleEventId;
     }

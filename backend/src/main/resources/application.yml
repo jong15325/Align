@@ -21,3 +21,9 @@ spring:
 server:
   address: 127.0.0.1
   port: 8082
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: ${ALIGN_SESSION_COOKIE_SECURE:false}

@@ -1,0 +1,47 @@
+@media (width < 1024px) {
+    .planner-page-add {
+        position: fixed;
+        right: calc(1rem + env(safe-area-inset-right));
+        bottom: calc(1rem + env(safe-area-inset-bottom));
+        z-index: 20;
+        display: grid;
+        place-items: center;
+        width: 52px;
+        height: 52px;
+        padding: 0;
+        border-radius: 50%;
+        border: 1px solid rgb(255 255 255 / 58%);
+        color: #dfc447;
+        background: linear-gradient(
+            145deg,
+            rgb(64 86 104 / 86%),
+            rgb(27 45 59 / 72%)
+        );
+        box-shadow:
+            0 6px 16px rgb(8 21 31 / 30%),
+            inset 0 1px 0 rgb(255 255 255 / 34%);
+        backdrop-filter: blur(20px) saturate(145%);
+        -webkit-backdrop-filter: blur(20px) saturate(145%);
+    }
+
+    .planner-page-add:hover {
+        background: linear-gradient(
+            145deg,
+            rgb(74 98 118 / 92%),
+            rgb(35 55 70 / 80%)
+        );
+    }
+
+    .planner-page-add:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 3px;
+    }
+
+    .planner-page-add-space {
+        padding-bottom: calc(52px + 2rem + env(safe-area-inset-bottom));
+    }
+
+    main:has(.planner-page-add) + .footer {
+        padding-right: calc(52px + 2rem + env(safe-area-inset-right));
+    }
+}

@@ -5,7 +5,9 @@ import type { DropdownMenuProps, DropdownMenuRef } from './DropdownMenu'
 import type { HTMLProps, Ref } from 'react'
 
 export type DropdownRef = DropdownMenuRef
-export interface DropdownProps extends DropdownMenuProps {
+export interface DropdownProps
+    extends DropdownMenuProps,
+        Pick<HTMLProps<HTMLElement>, 'role' | 'tabIndex'> {
     eventKey?: string
     id?: string
     ref?: Ref<DropdownRef>

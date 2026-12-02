@@ -2,8 +2,10 @@ import { useCallback, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import useSWR, { useSWRConfig } from 'swr'
+import PageAddButton from '@/components/shared/planner/PageAddButton'
 import PlannerBadge from '@/components/shared/planner/PlannerBadge'
 import PlannerButton from '@/components/shared/planner/PlannerButton'
+import PlannerDialog from '@/components/shared/planner/PlannerDialog'
 import Alert from '@/components/ui/Alert'
 import Card from '@/components/ui/Card'
 import Checkbox from '@/components/ui/Checkbox'
@@ -37,6 +39,7 @@ const listHeading = 'tasks-list-heading'
 const undatedHeading = 'tasks-undated'
 const datedHeading = 'tasks-dated'
 const quickErrorId = 'task-quick-error'
+const quickTriggerId = 'task-quick-add'
 const detailId = (taskId: string) => 'task-open-' + taskId
 const placementLabel = (task: Task) => {
     const parent =
@@ -213,6 +216,7 @@ const Tasks = () => {
     const { mutate } = useSWRConfig()
     const [title, setTitle] = useState('')
     const [adding, setAdding] = useState(false)
+    const [quickOpen, setQuickOpen] = useState(false)
     const [quickError, setQuickError] = useState('')
     const [completionError, setCompletionError] = useState('')
     const [detail, setDetail] = useState<string>()
@@ -294,6 +298,7 @@ const Tasks = () => {
                 )
             }
             setTitle('')
+            setQuickOpen(false)
         } catch (failure) {
             setQuickError(
                 scheduleErrorMessage(failure, '할 일을 추가하지 못했습니다.'),
@@ -407,8 +412,91 @@ const Tasks = () => {
         })
     }
 
+    const closeQuickAdd = () => {
+        if (addingRef.current) return
+        composing.current = false
+        setTitle('')
+        setQuickError('')
+        setQuickOpen(false)
+    }
+
+    const quickForm = (
+        <form
+            noValidate
+            aria-busy={adding}
+            onSubmit={(event) => void add(event)}
+        >
+            <div
+                className={
+                    quickOpen
+                        ? 'flex flex-wrap justify-end gap-2'
+                        : 'flex min-w-0 items-center gap-2'
+                }
+            >
+                <Input
+                    ref={quickInput}
+                    required
+                    value={title}
+                    className={quickOpen ? 'mb-2 w-full' : 'min-w-0 flex-1'}
+                    aria-label="새 할 일 제목"
+                    aria-invalid={Boolean(quickError) || undefined}
+                    aria-describedby={quickError ? quickErrorId : undefined}
+                    placeholder="새 할 일 제목"
+                    invalid={Boolean(quickError)}
+                    readOnly={adding}
+                    maxLength={200}
+                    onCompositionStart={() => {
+                        composing.current = true
+                    }}
+                    onCompositionEnd={() => {
+                        composing.current = false
+                    }}
+                    onKeyDown={(event) => {
+                        if (
+                            event.key === 'Enter' &&
+                            (event.nativeEvent.isComposing || composing.current)
+                        ) {
+                            event.preventDefault()
+                        }
+                    }}
+                    onChange={(event) => {
+                        setTitle(event.currentTarget.value)
+                        setQuickError('')
+                    }}
+                />
+                {quickOpen && (
+                    <PlannerButton
+                        type="button"
+                        disabled={adding}
+                        onClick={closeQuickAdd}
+                    >
+                        취소
+                    </PlannerButton>
+                )}
+                <PlannerButton
+                    type="submit"
+                    variant="solid"
+                    tone="accent"
+                    className="shrink-0"
+                    loading={adding}
+                    aria-disabled={adding}
+                >
+                    추가
+                </PlannerButton>
+            </div>
+            {quickError && (
+                <p id={quickErrorId} role="alert" className="mt-2 text-error">
+                    {quickError}
+                </p>
+            )}
+        </form>
+    )
+
     return (
-        <div lang="ko" className="flex w-full min-w-0 flex-col gap-4 pb-6">
+        <div
+            lang="ko"
+            className="planner-page-add-space flex w-full min-w-0 flex-col gap-4 pb-6"
+        >
             <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                 <h1
                     id={pageHeading}
@@ -418,70 +506,46 @@ const Tasks = () => {
                     할 일
                 </h1>
                 <TagManagerButton />
+                <PageAddButton
+                    id={quickTriggerId}
+                    label="할 일 추가"
+                    onClick={() => setQuickOpen(true)}
+                />
             </div>
-            <Card bodyClass="!p-3 sm:!p-4">
-                <form
-                    noValidate
-                    aria-busy={adding}
-                    onSubmit={(event) => void add(event)}
+            {quickOpen ? (
+                <PlannerDialog
+                    isOpen
+                    aria={{ labelledby: 'task-quick-heading', modal: true }}
+                    closable={false}
+                    closeTimeoutMS={0}
+                    shouldCloseOnOverlayClick={false}
+                    shouldReturnFocusAfterClose={false}
+                    onAfterOpen={() => quickInput.current?.focus()}
+                    onRequestClose={closeQuickAdd}
+                    onAfterClose={() => {
+                        requestAnimationFrame(() => {
+                            const trigger =
+                                document.getElementById(quickTriggerId)
+                            const destination = trigger?.getClientRects().length
+                                ? trigger
+                                : quickInput.current
+                            destination?.focus({ preventScroll: true })
+                        })
+                    }}
                 >
-                    <div className="flex min-w-0 items-center gap-2">
-                        <Input
-                            ref={quickInput}
-                            required
-                            value={title}
-                            className="min-w-0 flex-1"
-                            aria-label="새 할 일 제목"
-                            aria-invalid={Boolean(quickError) || undefined}
-                            aria-describedby={
-                                quickError ? quickErrorId : undefined
-                            }
-                            placeholder="새 할 일 제목"
-                            invalid={Boolean(quickError)}
-                            readOnly={adding}
-                            maxLength={200}
-                            onCompositionStart={() => {
-                                composing.current = true
-                            }}
-                            onCompositionEnd={() => {
-                                composing.current = false
-                            }}
-                            onKeyDown={(event) => {
-                                if (
-                                    event.key === 'Enter' &&
-                                    (event.nativeEvent.isComposing ||
-                                        composing.current)
-                                ) {
-                                    event.preventDefault()
-                                }
-                            }}
-                            onChange={(event) => {
-                                setTitle(event.currentTarget.value)
-                                setQuickError('')
-                            }}
-                        />
-                        <PlannerButton
-                            type="submit"
-                            variant="solid"
-                            tone="accent"
-                            className="shrink-0"
-                            loading={adding}
-                            aria-disabled={adding}
-                        >
-                            추가
-                        </PlannerButton>
-                    </div>
-                    {quickError && (
-                        <p
-                            id={quickErrorId}
-                            role="alert"
-                            className="mt-2 text-error"
-                        >
-                            {quickError}
-                        </p>
-                    )}
-                </form>
-            </Card>
+                    <h2
+                        id="task-quick-heading"
+                        className="planner-dialog-title"
+                    >
+                        할 일 추가
+                    </h2>
+                    {quickForm}
+                </PlannerDialog>
+            ) : (
+                <Card className="hidden lg:block" bodyClass="!p-3 sm:!p-4">
+                    {quickForm}
+                </Card>
+            )}
 
             <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
                 <h2

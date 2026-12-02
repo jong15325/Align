@@ -11,7 +11,7 @@ export type MenuContextProps = {
 }
 
 const MenuContext = createContext<MenuContextProps>({
-    getItemProps: () => ({}),
+    getItemProps: (props) => ({ ...props }),
     activeIndex: null,
     setActiveIndex: () => {},
     setHasFocusInside: () => {},

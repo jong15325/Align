@@ -15,16 +15,19 @@ import jakarta.persistence.LockModeType;
 
 public interface RoutineRepository extends JpaRepository<Routine, Long> {
 
-    List<Routine> findByDeletedAtUtcIsNullOrderByIdAsc();
+    List<Routine> findByMemberIdAndDeletedAtUtcIsNullOrderByIdAsc(long memberId);
+
+    Optional<Routine> findByMemberIdAndId(long memberId, long id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select routine from Routine routine where routine.id = :id")
-    Optional<Routine> findForUpdate(@Param("id") long id);
+    @Query("select routine from Routine routine where routine.memberId = :memberId and routine.id = :id")
+    Optional<Routine> findForUpdate(@Param("memberId") long memberId, @Param("id") long id);
 
     @Query("""
         select routine.id from Routine routine
-        where routine.startsOn <= :to and (routine.endsBefore is null or routine.endsBefore > :from)
+        where routine.memberId = :memberId and routine.startsOn <= :to
+            and (routine.endsBefore is null or routine.endsBefore > :from)
         order by routine.id
         """)
-    List<Long> findIdsIntersecting(@Param("from") LocalDate from, @Param("to") LocalDate to);
+    List<Long> findIdsIntersecting(@Param("memberId") long memberId, @Param("from") LocalDate from, @Param("to") LocalDate to);
 }

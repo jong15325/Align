@@ -53,13 +53,15 @@ const ScheduleGapActions = ({
                     type="button"
                     size="sm"
                     tone="info"
-                    className="min-h-11"
-                    icon={<HiPlus aria-hidden="true" />}
+                    className="min-h-11 max-lg:w-11 max-lg:px-0"
                     aria-label={`${label} 추가`}
                     aria-haspopup="menu"
                     aria-expanded={menuOpen}
                 >
-                    추가
+                    <span className="flex items-center justify-center gap-1">
+                        <HiPlus aria-hidden="true" className="text-lg" />
+                        <span className="hidden lg:inline">추가</span>
+                    </span>
                 </PlannerButton>
             }
             onOpen={setMenuOpen}

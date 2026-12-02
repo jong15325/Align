@@ -45,17 +45,17 @@ public class RoutineOccurrenceService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void ensureRange(LocalDate from, LocalDate to) {
-        for (Routine routine : routines.findForUpdateBetween(from, to)) {
+    public void ensureRange(long memberId, LocalDate from, LocalDate to) {
+        for (Routine routine : routines.findForUpdateBetween(memberId, from, to)) {
             RoutineCalendar calendar = routines.calendarForUpdate(routine);
-            Set<LocalDate> existingDates = events.findOccurrencesForUpdateBetween(routine.getId(), from, to).stream()
+            Set<LocalDate> existingDates = events.findOccurrencesForUpdateBetween(memberId, routine.getId(), from, to).stream()
                 .map(ScheduleEvent::getOriginalPlanDate)
                 .collect(Collectors.toSet());
             for (LocalDate date = from; !date.isAfter(to); date = date.plusDays(1)) {
                 if (!existingDates.contains(date)) {
                     RoutineRule rule = calendar.occurrenceRule(date);
                     if (rule != null) {
-                        events.save(ScheduleEvent.occurrence(routine.getId(), rule.getId(), rule.getTitle(), date,
+                        events.save(ScheduleEvent.occurrence(memberId, routine.getId(), rule.getId(), rule.getTitle(), date,
                             rule.startsAt(date), rule.endsAt(date), rule.isAutoStart()));
                     }
                 }
@@ -64,21 +64,21 @@ public class RoutineOccurrenceService {
     }
 
     @Transactional(readOnly = true)
-    public ScheduleEvent findById(long id) {
-        return events.findByIdAndRoutineIdIsNotNullAndDeletedAtUtcIsNullAndSuppressedFalse(id)
+    public ScheduleEvent findById(long memberId, long id) {
+        return events.findByMemberIdAndIdAndRoutineIdIsNotNullAndDeletedAtUtcIsNullAndSuppressedFalse(memberId, id)
             .orElseThrow(ScheduleNotFoundException::new);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public ScheduleEvent edit(long id, String title, LocalDate planDate, LocalDateTime startsAt, LocalDateTime endsAt,
+    public ScheduleEvent edit(long memberId, long id, String title, LocalDate planDate, LocalDateTime startsAt, LocalDateTime endsAt,
                               boolean autoStart, boolean reselectAutoStart, long version, List<Long> tagIds) {
-        lockRoutineOf(id);
-        ScheduleEvent event = findAtVersionForUpdate(id, version);
+        lockRoutineOf(memberId, id);
+        ScheduleEvent event = findAtVersionForUpdate(memberId, id, version);
         validateTimes(planDate, startsAt, endsAt, autoStart);
         event.editOccurrence(title, planDate, startsAt, endsAt, autoStart, reselectAutoStart);
         boolean tagsChanged = false;
         if (tagIds != null) {
-            tagsChanged = tags.replaceScheduleTags(id, tagIds);
+            tagsChanged = tags.replaceScheduleTags(memberId, id, tagIds);
             event.overrideTags();
         }
         events.flush();
@@ -89,26 +89,26 @@ public class RoutineOccurrenceService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public ScheduleEvent changeStatus(long id, ScheduleStatus status, long version) {
-        lockRoutineOf(id);
-        findAtVersionForUpdate(id, version);
-        return schedules.changeOccurrenceStatus(id, status, version);
+    public ScheduleEvent changeStatus(long memberId, long id, ScheduleStatus status, long version) {
+        lockRoutineOf(memberId, id);
+        findAtVersionForUpdate(memberId, id, version);
+        return schedules.changeOccurrenceStatus(memberId, id, status, version);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public RoutineResponse applyForward(long id, long version, long routineVersion, RuleInput input) {
-        Routine routine = lockRoutineOf(id);
-        ScheduleEvent event = findAtVersionForUpdate(id, version);
+    public RoutineResponse applyForward(long memberId, long id, long version, long routineVersion, RuleInput input) {
+        Routine routine = lockRoutineOf(memberId, id);
+        ScheduleEvent event = findAtVersionForUpdate(memberId, id, version);
         return routines.changeRule(routine, event.getOriginalPlanDate(), routineVersion, input);
     }
 
-    private Routine lockRoutineOf(long eventId) {
-        long routineId = events.findRoutineIdOfOccurrence(eventId).orElseThrow(ScheduleNotFoundException::new);
-        return routines.findForUpdate(routineId);
+    private Routine lockRoutineOf(long memberId, long eventId) {
+        long routineId = events.findRoutineIdOfOccurrence(memberId, eventId).orElseThrow(ScheduleNotFoundException::new);
+        return routines.findForUpdate(memberId, routineId);
     }
 
-    private ScheduleEvent findAtVersionForUpdate(long id, long version) {
-        ScheduleEvent event = events.findVisibleOccurrenceForUpdate(id).orElseThrow(ScheduleNotFoundException::new);
+    private ScheduleEvent findAtVersionForUpdate(long memberId, long id, long version) {
+        ScheduleEvent event = events.findVisibleOccurrenceForUpdate(memberId, id).orElseThrow(ScheduleNotFoundException::new);
         if (event.getVersion() != version) {
             throw new ScheduleVersionConflictException(event.getVersion());
         }

@@ -1,127 +1,92 @@
-import { useState } from 'react'
+import { isAxiosError } from 'axios'
+import { useForm } from 'react-hook-form'
+import { useAuth } from '@/auth'
 import Input from '@/components/ui/Input'
+import Alert from '@/components/ui/Alert'
 import Button from '@/components/ui/Button'
 import { FormItem, Form } from '@/components/ui/Form'
-import PasswordInput from '@/components/shared/PasswordInput'
-import classNames from '@/utils/classNames'
-import { useAuth } from '@/auth'
-import { useForm, Controller } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { z } from 'zod'
-import type { ZodType } from 'zod'
-import type { CommonProps } from '@/@types/common'
-import type { ReactNode } from 'react'
+import type { SignInCredential } from '@/@types/auth'
 
-interface SignInFormProps extends CommonProps {
-    disableSubmit?: boolean
-    passwordHint?: string | ReactNode
-    setMessage?: (message: string) => void
-}
-
-type SignInFormSchema = {
-    email: string
-    password: string
-}
-
-const validationSchema: ZodType<SignInFormSchema> = z.object({
-    email: z
-        .string({ required_error: 'Please enter your email' })
-        .min(1, { message: 'Please enter your email' }),
-    password: z
-        .string({ required_error: 'Please enter your password' })
-        .min(1, { message: 'Please enter your password' }),
-})
-
-const SignInForm = (props: SignInFormProps) => {
-    const [isSubmitting, setSubmitting] = useState<boolean>(false)
-
-    const { disableSubmit = false, className, setMessage, passwordHint } = props
-
-    const {
-        handleSubmit,
-        formState: { errors },
-        control,
-    } = useForm<SignInFormSchema>({
-        defaultValues: {
-            email: 'admin-01@ecme.com',
-            password: '123Qwe',
-        },
-        resolver: zodResolver(validationSchema),
-    })
-
+const SignInForm = () => {
     const { signIn } = useAuth()
+    const {
+        register,
+        handleSubmit,
+        setError,
+        formState: { errors, isSubmitting },
+    } = useForm<SignInCredential>()
 
-    const onSignIn = async (values: SignInFormSchema) => {
-        const { email, password } = values
-
-        if (!disableSubmit) {
-            setSubmitting(true)
-
-            const result = await signIn({ email, password })
-
-            if (result?.status === 'failed') {
-                setMessage?.(result.message)
-            }
+    const submit = async (values: SignInCredential) => {
+        try {
+            await signIn({ ...values, loginId: values.loginId.trim() })
+        } catch (error) {
+            const invalid =
+                isAxiosError(error) && error.response?.status === 401
+            setError('root', {
+                message: invalid
+                    ? '아이디 또는 비밀번호를 확인해 주세요.'
+                    : '로그인하지 못했습니다. 잠시 후 다시 시도해 주세요.',
+            })
         }
-
-        setSubmitting(false)
     }
 
     return (
-        <div className={className}>
-            <Form onSubmit={handleSubmit(onSignIn)}>
-                <FormItem
-                    label="Email"
-                    invalid={Boolean(errors.email)}
-                    errorMessage={errors.email?.message}
-                >
-                    <Controller
-                        name="email"
-                        control={control}
-                        render={({ field }) => (
-                            <Input
-                                type="email"
-                                placeholder="Email"
-                                autoComplete="off"
-                                {...field}
-                            />
-                        )}
-                    />
-                </FormItem>
-                <FormItem
-                    label="Password"
-                    invalid={Boolean(errors.password)}
-                    errorMessage={errors.password?.message}
-                    className={classNames(
-                        passwordHint ? 'mb-0' : '',
-                        errors.password?.message ? 'mb-8' : '',
-                    )}
-                >
-                    <Controller
-                        name="password"
-                        control={control}
-                        rules={{ required: true }}
-                        render={({ field }) => (
-                            <PasswordInput
-                                type="text"
-                                placeholder="Password"
-                                autoComplete="off"
-                                {...field}
-                            />
-                        )}
-                    />
-                </FormItem>
-                {passwordHint}
-                <Button
-                    block
-                    loading={isSubmitting}
-                    variant="solid"
-                    type="submit"
-                >
-                    {isSubmitting ? 'Signing in...' : 'Sign In'}
-                </Button>
-            </Form>
-        </div>
+        <Form
+            noValidate
+            containerClassName="[&_.form-explain]:static! max-lg:[&_.form-item]:mb-4 max-lg:[&_.input]:text-base"
+            onSubmit={handleSubmit(submit)}
+        >
+            <FormItem
+                label="아이디"
+                htmlFor="login-id"
+                invalid={!!errors.loginId}
+                errorMessage={errors.loginId?.message}
+            >
+                <Input
+                    id="login-id"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    aria-required="true"
+                    aria-invalid={!!errors.loginId}
+                    {...register('loginId', {
+                        validate: (value) =>
+                            Boolean(value.trim()) || '아이디를 입력해 주세요.',
+                    })}
+                />
+            </FormItem>
+            <FormItem
+                label="비밀번호"
+                htmlFor="login-password"
+                invalid={!!errors.password}
+                errorMessage={errors.password?.message}
+            >
+                <Input
+                    id="login-password"
+                    type="password"
+                    autoComplete="current-password"
+                    aria-required="true"
+                    aria-invalid={!!errors.password}
+                    {...register('password', {
+                        required: '비밀번호를 입력해 주세요.',
+                    })}
+                />
+            </FormItem>
+            {errors.root && (
+                <Alert showIcon type="danger" className="mb-4">
+                    <span role="alert">{errors.root.message}</span>
+                </Alert>
+            )}
+            <Button
+                block
+                loading={isSubmitting}
+                disabled={isSubmitting}
+                variant="solid"
+                type="submit"
+            >
+                로그인
+            </Button>
+        </Form>
     )
 }
 

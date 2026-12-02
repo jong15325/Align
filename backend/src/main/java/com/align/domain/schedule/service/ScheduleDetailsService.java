@@ -29,15 +29,15 @@ public class ScheduleDetailsService {
 
     @Transactional(readOnly = true, isolation = Isolation.READ_COMMITTED)
     public ScheduleResponse describe(ScheduleEvent event) {
-        return describeAll(List.of(event)).get(event.getId());
+        return describeAll(event.getMemberId(), List.of(event)).get(event.getId());
     }
 
     @Transactional(readOnly = true, isolation = Isolation.READ_COMMITTED)
-    public Map<Long, ScheduleResponse> describeAll(Collection<ScheduleEvent> events) {
+    public Map<Long, ScheduleResponse> describeAll(long memberId, Collection<ScheduleEvent> events) {
         if (events.isEmpty()) return Map.of();
         List<Long> ids = events.stream().map(ScheduleEvent::getId).distinct().toList();
-        Map<Long, List<TagResponse>> eventTags = tags.findScheduleTags(events);
-        Map<Long, List<LinkedTaskResponse>> linkedTasks = links.linkedTasksByParent(ids);
+        Map<Long, List<TagResponse>> eventTags = tags.findScheduleTags(memberId, events);
+        Map<Long, List<LinkedTaskResponse>> linkedTasks = links.linkedTasksByParent(memberId, ids);
         return events.stream().collect(Collectors.toMap(ScheduleEvent::getId,
             event -> ScheduleResponse.from(event, eventTags.getOrDefault(event.getId(), List.of()),
                 linkedTasks.getOrDefault(event.getId(), List.of())),

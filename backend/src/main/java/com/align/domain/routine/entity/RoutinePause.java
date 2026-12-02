@@ -13,6 +13,9 @@ import jakarta.persistence.Table;
 @Table(name = "routine_pause")
 public class RoutinePause {
 
+    @Column(name = "member_id", nullable = false, updatable = false)
+    private long memberId;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -29,7 +32,8 @@ public class RoutinePause {
     protected RoutinePause() {
     }
 
-    public RoutinePause(long routineId, LocalDate pausedFrom) {
+    public RoutinePause(long memberId, long routineId, LocalDate pausedFrom) {
+        this.memberId = memberId;
         this.routineId = routineId;
         this.pausedFrom = pausedFrom;
     }

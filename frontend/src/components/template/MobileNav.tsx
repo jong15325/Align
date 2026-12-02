@@ -7,7 +7,7 @@ import navigationConfig from '@/configs/navigation.config'
 import appConfig from '@/configs/app.config'
 import { useThemeStore } from '@/store/themeStore'
 import { useRouteKeyStore } from '@/store/routeKeyStore'
-import { useSessionUser } from '@/store/authStore'
+import { useAuth } from '@/auth'
 
 const VerticalMenuContent = lazy(
     () => import('@/components/template/VerticalMenuContent'),
@@ -32,7 +32,7 @@ const MobileNav = ({
     const direction = useThemeStore((state) => state.direction)
     const currentRouteKey = useRouteKeyStore((state) => state.currentRouteKey)
 
-    const userAuthority = useSessionUser((state) => state.user.authority)
+    const { authority: userAuthority } = useAuth()
 
     return (
         <>
@@ -90,7 +90,7 @@ const MobileNav = ({
                             collapsed={false}
                             navigationTree={navigationConfig}
                             routeKey={currentRouteKey}
-                            userAuthority={userAuthority as string[]}
+                            userAuthority={userAuthority}
                             direction={direction}
                             translationSetup={translationSetup}
                             onMenuItemClick={handleDrawerClose}

@@ -1,5 +1,6 @@
 package com.align.domain.calendar.service;
 
+import static com.align.support.PlannerMemberTestConfiguration.MEMBER_ID;
 import static com.align.domain.schedule.entity.ScheduleStatus.COMPLETED;
 import static com.align.domain.schedule.entity.ScheduleStatus.IN_PROGRESS;
 import static com.align.domain.schedule.entity.ScheduleStatus.SCHEDULED;
@@ -69,21 +70,21 @@ class CalendarQueryServiceTest {
         LocalDate sunday = monday.plusDays(6);
         LocalDateTime sameStart = SEOUL_TODAY.atTime(9, 0);
         LocalDateTime nextMondayStart = sunday.plusDays(1).atTime(1, 30);
-        when(schedules.findWeekItems(monday, sunday)).thenReturn(List.of(
+        when(schedules.findWeekItems(MEMBER_ID, monday, sunday)).thenReturn(List.of(
             new ScheduleWeekItem(11L, 1L, "같은 시각 루틴 11", SEOUL_TODAY, sameStart, null, null, SCHEDULED),
             new ScheduleWeekItem(2L, null, "같은 시각 일정 2", SEOUL_TODAY, sameStart, null, null, SCHEDULED),
             new ScheduleWeekItem(3L, 1L, "다음 날 시작", sunday, nextMondayStart, null, null, SCHEDULED),
             new ScheduleWeekItem(4L, 2L, "시간 미정 루틴", sunday, null, null, null, COMPLETED)
         ));
-        when(tasks.findIndependentOnPlanDates(monday, sunday)).thenReturn(List.of(
+        when(tasks.findIndependentOnPlanDates(MEMBER_ID, monday, sunday)).thenReturn(List.of(
             task("1", SEOUL_TODAY, null, null),
             task("11", SEOUL_TODAY, sameStart, null),
             task("2", SEOUL_TODAY, sameStart, sameStart.plusHours(1), NOW),
             task("3", sunday, null, null)
         ));
 
-        CalendarWeekResponse week = service().findWeek(monday);
-        verify(occurrences).ensureRange(monday, sunday);
+        CalendarWeekResponse week = service().findWeek(MEMBER_ID, monday);
+        verify(occurrences).ensureRange(MEMBER_ID, monday, sunday);
 
         assertThat(week.startDate()).isEqualTo(monday);
         assertThat(week.endDate()).isEqualTo(sunday);
@@ -129,16 +130,16 @@ class CalendarQueryServiceTest {
         TaskResponse upcoming = task("4", SEOUL_TODAY, nowLocal.plusMinutes(20), null);
         TaskResponse previousPlanUpcoming = task("5", YESTERDAY, nowLocal.plusMinutes(10), null);
         TaskResponse previousPlanCompleted = task("6", YESTERDAY, nowLocal.plusMinutes(5), NOW);
-        when(schedules.findToday(SEOUL_TODAY, NOW)).thenReturn(new TodaySchedule(
+        when(schedules.findToday(MEMBER_ID, SEOUL_TODAY, NOW)).thenReturn(new TodaySchedule(
             SEOUL_TODAY, NOW, List.of(remainingSchedule, nextSchedule, remainingRoutine), List.of(remainingSchedule),
             nowSchedule, nextSchedule
         ));
-        when(tasks.findIndependentOnPlanDates(YESTERDAY, SEOUL_TODAY)).thenReturn(
+        when(tasks.findIndependentOnPlanDates(MEMBER_ID, YESTERDAY, SEOUL_TODAY)).thenReturn(
             List.of(completed, remainingTask, untimed, upcoming, previousPlanUpcoming, previousPlanCompleted)
         );
 
-        CalendarTodayResponse today = service().findToday(SEOUL_TODAY);
-        verify(occurrences).ensureRange(YESTERDAY, SEOUL_TODAY);
+        CalendarTodayResponse today = service().findToday(MEMBER_ID, SEOUL_TODAY);
+        verify(occurrences).ensureRange(MEMBER_ID, YESTERDAY, SEOUL_TODAY);
 
         assertThat(today.timeline()).extracting(CalendarTodayResponse.Item::kind, CalendarTodayResponse.Item::id)
             .containsExactly(tuple("TASK", "1"), tuple("SCHEDULE", "2"), tuple("ROUTINE_OCCURRENCE", "4"),
@@ -166,12 +167,12 @@ class CalendarQueryServiceTest {
         TaskResponse ended = task("2", SEOUL_TODAY, nowLocal.minusMinutes(20), nowLocal, null);
         TaskResponse completed = task("3", SEOUL_TODAY, nowLocal.minusMinutes(10), nowLocal, NOW);
         TaskResponse startOnly = task("4", SEOUL_TODAY, nowLocal, null);
-        when(schedules.findToday(SEOUL_TODAY, NOW))
+        when(schedules.findToday(MEMBER_ID, SEOUL_TODAY, NOW))
             .thenReturn(new TodaySchedule(SEOUL_TODAY, NOW, List.of(), List.of(), null, null));
-        when(tasks.findIndependentOnPlanDates(YESTERDAY, SEOUL_TODAY))
+        when(tasks.findIndependentOnPlanDates(MEMBER_ID, YESTERDAY, SEOUL_TODAY))
             .thenReturn(List.of(ongoing, ended, completed, startOnly));
 
-        CalendarTodayResponse response = service().findToday(SEOUL_TODAY);
+        CalendarTodayResponse response = service().findToday(MEMBER_ID, SEOUL_TODAY);
 
         assertThat(response.timeline()).containsExactly(new CalendarTodayResponse.TaskItem(ongoing),
             new CalendarTodayResponse.TaskItem(ended), new CalendarTodayResponse.TaskItem(completed),
@@ -187,11 +188,11 @@ class CalendarQueryServiceTest {
         ReflectionTestUtils.setField(untimedRoutine, "routineId", 2L);
         ReflectionTestUtils.setField(untimedRoutine, "originalPlanDate", YESTERDAY);
         untimedRoutine.changeStatus(COMPLETED, LocalDateTime.ofInstant(NOW, ZoneOffset.UTC), false);
-        when(schedules.findToday(YESTERDAY, NOW))
+        when(schedules.findToday(MEMBER_ID, YESTERDAY, NOW))
             .thenReturn(new TodaySchedule(YESTERDAY, NOW, List.of(untimedRoutine), List.of(), null, null));
-        when(tasks.findIndependentOnPlanDates(YESTERDAY, YESTERDAY)).thenReturn(List.of(carryover));
+        when(tasks.findIndependentOnPlanDates(MEMBER_ID, YESTERDAY, YESTERDAY)).thenReturn(List.of(carryover));
 
-        CalendarTodayResponse response = service().findToday(YESTERDAY);
+        CalendarTodayResponse response = service().findToday(MEMBER_ID, YESTERDAY);
 
         assertThat(response.timeline()).containsExactly(new CalendarTodayResponse.TaskItem(carryover));
         assertThat(response.untimed()).containsExactly(
@@ -207,7 +208,7 @@ class CalendarQueryServiceTest {
     }
 
     private static ScheduleEvent schedule(long id, LocalDate planDate, LocalDateTime startsAt) {
-        ScheduleEvent event = new ScheduleEvent("일정 " + id, planDate, startsAt, null, false);
+        ScheduleEvent event = new ScheduleEvent(MEMBER_ID, "일정 " + id, planDate, startsAt, null, false);
         ReflectionTestUtils.setField(event, "id", id);
         return event;
     }
