@@ -22,6 +22,7 @@ import type {
     TimedDayItem,
 } from '@/services/ScheduleService'
 import CircularTimetable from './CircularTimetable'
+import ShareScheduleButton from './shares/ShareScheduleButton'
 import RoutineDialog from './routines/RoutineDialog'
 import OccurrenceDialog from './schedule/OccurrenceDialog'
 import ScheduleDialog from './schedule/ScheduleCreateDialog'
@@ -533,13 +534,24 @@ const Home = () => {
                         header={{
                             content: (
                                 <div className="flex flex-wrap items-center justify-between gap-3">
-                                    <h2
-                                        id={timelineId}
-                                        tabIndex={-1}
-                                        className={`text-lg ${focusClass}`}
-                                    >
-                                        하루 시간표
-                                    </h2>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <h2
+                                            id={timelineId}
+                                            tabIndex={-1}
+                                            className={`text-lg ${focusClass}`}
+                                        >
+                                            하루 시간표
+                                        </h2>
+                                        <ShareScheduleButton
+                                            key={date}
+                                            day={
+                                                data?.planDate === date
+                                                    ? data
+                                                    : undefined
+                                            }
+                                            onRefreshDay={mutate}
+                                        />
+                                    </div>
                                     <div
                                         aria-label="시간표 보기"
                                         className="flex gap-1.5"

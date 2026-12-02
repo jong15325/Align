@@ -1,6 +1,7 @@
 import PlannerBadge from '@/components/shared/planner/PlannerBadge'
 import { dayItemKey } from '@/services/ScheduleService'
 import type { ScheduleStatus, TimedDayItem } from '@/services/ScheduleService'
+import type { ScheduleShareItem } from '@/services/ScheduleShareService'
 import { scheduleStatusBadge } from './schedule/scheduleStatusTone'
 import {
     minutesPerDay,
@@ -8,7 +9,13 @@ import {
     scheduleTimeSpan,
 } from './schedule/scheduleTime'
 
-type DialEntry = ReturnType<typeof scheduleTimeSpan>
+type DialEntry = {
+    key: string
+    point: boolean
+    status?: ScheduleStatus
+    start: number
+    end: number
+}
 
 const statusColors = {
     IN_PROGRESS: 'var(--timetable-progress)',
@@ -90,11 +97,13 @@ const ScheduleDial = ({
     label,
     dayStart,
     clock,
+    clockLabel,
 }: {
     rings: DialEntry[][]
     label: string
     dayStart: number
     clock: ReturnType<typeof readSeoulClock>
+    clockLabel: string
 }) => {
     const ringStep = Math.min(6.4, 18 / Math.max(1, rings.length))
     const width = ringStep * 0.78
@@ -157,13 +166,13 @@ const ScheduleDial = ({
                 {rings.flatMap((ring, index) => {
                     const radius = outerRadius - index * ringStep
 
-                    return ring.map(({ entry, start, end }) => {
-                        const fill = statusColors[dialStatus(entry)]
+                    return ring.map(({ key, point, status, start, end }) => {
+                        const fill = statusColors[status ?? 'SCHEDULED']
 
-                        if (!entry.endsAt) {
+                        if (point) {
                             return (
                                 <span
-                                    key={dayItemKey(entry)}
+                                    key={key}
                                     className="absolute -translate-1/2 rounded-full"
                                     style={{
                                         ...dialPosition(
@@ -180,7 +189,7 @@ const ScheduleDial = ({
 
                         return (
                             <span
-                                key={dayItemKey(entry)}
+                                key={key}
                                 className="absolute"
                                 style={{
                                     ...ringStyle(radius, width),
@@ -199,7 +208,7 @@ const ScheduleDial = ({
             </div>
             {showCurrentTime && (
                 <figcaption className="sr-only">
-                    현재 시각 {clock.time}
+                    {clockLabel} {clock.time}
                 </figcaption>
             )}
         </figure>
@@ -208,30 +217,54 @@ const ScheduleDial = ({
 
 const CircularTimetable = ({
     schedule,
+    sharedItems,
     planDate,
     serverNow,
-}: {
-    schedule: TimedDayItem[]
+}: (
+    | {
+          schedule: TimedDayItem[]
+          sharedItems?: never
+      }
+    | {
+          schedule?: never
+          sharedItems: ScheduleShareItem[]
+      }
+) & {
     planDate: string
     serverNow: string
 }) => {
     const clock = readSeoulClock(serverNow)
     const dayStart = Date.parse(`${planDate}T00:00:00Z`)
-    const spans = schedule.map((entry) => scheduleTimeSpan(entry))
+    const spans: DialEntry[] = sharedItems
+        ? sharedItems.map((item, index) => {
+              const { start, end } = scheduleTimeSpan({ ...item, planDate })
+              return { key: String(index), point: !item.endsAt, start, end }
+          })
+        : schedule.map((item) => {
+              const { start, end } = scheduleTimeSpan(item)
+              return {
+                  key: dayItemKey(item),
+                  point: !item.endsAt,
+                  status: dialStatus(item),
+                  start,
+                  end,
+              }
+          })
+    const clockLabel = sharedItems ? '기준 시각' : '현재 시각'
     const days = [0, minutesPerDay].map((offset) =>
         spans
             .filter(
                 ({ start, end }) =>
                     start < offset + minutesPerDay && end > offset,
             )
-            .map(({ entry, start, end }) => ({
-                entry,
+            .map(({ start, end, ...entry }) => ({
+                ...entry,
                 start: Math.max(0, start - offset),
                 end: Math.min(minutesPerDay, end - offset),
             })),
     )
     const dailyRings = days.map(placeOnRings)
-    const statuses = new Set(schedule.map(dialStatus))
+    const statuses = new Set(spans.map(({ status }) => status).filter(Boolean))
 
     return (
         <div
@@ -246,6 +279,7 @@ const CircularTimetable = ({
                 label="당일"
                 dayStart={dayStart}
                 clock={clock}
+                clockLabel={clockLabel}
             />
             {dailyRings[1].length > 0 && (
                 <ScheduleDial
@@ -253,6 +287,7 @@ const CircularTimetable = ({
                     label="다음 날"
                     dayStart={dayStart + millisPerDay}
                     clock={clock}
+                    clockLabel={clockLabel}
                 />
             )}
             <div className="col-span-full grid justify-items-center gap-2 text-center text-sm text-gray-700 dark:text-gray-300">

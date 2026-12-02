@@ -23,6 +23,7 @@
 | 주간 | `/weekly?week=YYYY-MM-DD`의 값은 해당 주 월요일의 한국 달력 날짜다. 값이 없거나 유효하지 않으면 이번 주를 연다. 유효한 주중 날짜는 해당 주의 월요일로 맞춘다. 이전·다음 주는 7일씩 이동하고 `이번 주`는 현재 주로 돌아간다. |
 | 할 일 | `/tasks`에서 미완료 목록을 열고 `completed=true` 쿼리로 `완료 보기`를 유지한다. 태그 필터에 선택된 태그 한 개를 `tag` 쿼리에 둔다. `edit={id}`는 해당 할 일 상세를 바로 열며 닫을 때 주소에서 제거한다. |
 | 반복 루틴 | `/routines`에서 기본 규칙을 관리한다. 할 일과 같이 선택된 태그 한 개를 `tag` 쿼리에 둔다. |
+| 공유 시간표 | `/share/:token`에서 로그인 없이 발급 당시의 시간표를 읽기 전용으로 연다. 공유 설정과 링크 관리는 오늘 화면에서 제공한다. [시간표 공유](prototype-design.md#시간표-공유) |
 
 날짜·주·태그처럼 같은 보기를 다시 열기 위한 상태는 주소에서 읽는다. 상세 폼에는 로컬 초안을 두고 저장 전 편집 내용을 목록 데이터에 섞지 않는다. 목록에서 연 폼, 키보드 포커스 복원 대상, 시간표 보기 전환처럼 현재 화면의 조작에 필요한 상태는 화면에서 관리한다.
 
@@ -125,11 +126,24 @@
 - 기존 오류의 `status, message`에 `code`, 버전 충돌에는 가능한 경우 `currentVersion`을, 할 일의 부모 충돌에는 `parentId`를 포함한다. 잘못된 시각·배치·날짜는 `400`, 없는 대상은 `404`, 저장 버전 불일치 또는 변경된 부모로 연결할 수 없으면 `409`를 사용한다.
 - 기존 화면이 제공하는 일정 상태 전이를 서버에서도 검증한다. `SCHEDULED`에서 시작·완료·건너뛰기, `IN_PROGRESS`에서 예정·완료·건너뛰기, `COMPLETED`와 `SKIPPED`에서 예정으로 바꿀 수 있다. 같은 상태를 다시 저장할 때 실제 시작·완료 시각을 덮어쓰지 않는다. 일정과 회차를 예정으로 되돌리면 실행 시각을 비운다. 건너뛰면서 해제한 할 일 연결은 별도 연결 조작으로 다시 만든다. 이미 시작 조건에 도달한 자동 시작 일정의 되돌리기는 아래 자동 시작 보류를 적용한다.
 
+### 시간표 공유
+
+공유 링크 조회·발급·회수의 소유자는 세션의 회원으로 정한다. 발급·회수에는 CSRF 헤더를 사용한다. 공개 API는 링크의 토큰으로 발급 때 저장한 시간표를 읽는다. [공유 API](../../backend/src/main/java/com/align/domain/share/controller/ScheduleShareController.java), [보안 설정](../../backend/src/main/java/com/align/infra/security/SecurityConfiguration.java)
+
+| 요청 | 계약 |
+| --- | --- |
+| `GET /api/schedule-shares/{planDate}` | 유효한 링크의 `planDate, createdAt, expiresAt, showTitles`를 `200`으로 반환한다. 유효한 링크가 없으면 `204`다. |
+| `POST /api/schedule-shares/{planDate}` | `showTitles, expiresInDays, preview`를 받는다. 기간은 1일·7일·30일이다. 서버가 해당 날짜의 공개용 항목을 계산해 미리보기와 비교하고, 일치하면 `201`과 링크 정보 및 원본 토큰을 반환한다. 새 링크가 발급되면 기존 링크가 교체된다. 미리보기가 달라졌으면 `409 SHARE_PREVIEW_CHANGED`를 반환하고 화면은 최신 시간표를 불러온 뒤 다시 복사하도록 안내한다. |
+| `DELETE /api/schedule-shares/{planDate}` | 해당 날짜의 링크를 회수하고 `204`를 반환한다. |
+| `GET /api/public/schedule-shares/{token}` | 유효한 링크는 `200`과 `planDate, createdAt, expiresAt, items`를 반환한다. 만료·회수·교체되었거나 유효하지 않은 링크는 `404`다. |
+
+`preview`와 공개 응답의 `items`는 `startsAt, endsAt, title`로 구성한다. 예정 시각은 서울 현지 날짜·시각이고, 발급·만료 시각은 UTC다. 종료를 지정하지 않았거나 제목을 공개하지 않았으면 해당 필드에 `null`을 사용한다. 기존 주소를 다시 복사할 때는 공개 API에서 그 토큰의 유효성을 확인한다. [링크 복사 흐름](../../frontend/src/views/shares/useScheduleShareLink.ts)
+
 ## 확정 DB 설계
 
 MySQL 8과 Flyway를 사용한다. 기존 `schedule_event`를 확장해 단건 일정과 반복 회차의 개별 ID를 발급한다. 시각을 지정한 할 일의 원본은 `task`에 둔다. 오늘과 주간의 조회는 두 테이블을 항목 종류에 맞춰 합성한다. [V1 스키마](../../backend/src/main/resources/db/migration/V1__create_schedule_event.sql), [V2 스키마](../../backend/src/main/resources/db/migration/V2__extend_align_schedule_schema.sql)
 
-계획 데이터 테이블 10개는 모두 `member_id NOT NULL`과 `member` 외래 키를 갖는다. 루틴과 규칙·정지·회차, 할 일과 일정 연결, 태그와 연결 대상은 `member_id`가 포함된 복합 외래 키로 같은 회원에 속하도록 제한한다. [V7 소유권 제약](../../backend/src/main/resources/db/migration/V7__enforce_member_ownership.sql)
+V7이 소유권을 적용한 계획 데이터 테이블 10개는 모두 `member_id NOT NULL`과 `member` 외래 키를 갖는다. 루틴과 규칙·정지·회차, 할 일과 일정 연결, 태그와 연결 대상은 `member_id`가 포함된 복합 외래 키로 같은 회원에 속하도록 제한한다. [V7 소유권 제약](../../backend/src/main/resources/db/migration/V7__enforce_member_ownership.sql)
 
 | 테이블 | 컬럼과 주요 키·제약 |
 | --- | --- |
@@ -175,6 +189,12 @@ V4는 `task.ends_at`을 NULL 허용으로 추가한다. 기존 할 일은 종료
 1. V5는 `member` 테이블과 계획 데이터 10개 테이블에 NULL 허용 `member_id`를 추가한다. [V5 스키마](../../backend/src/main/resources/db/migration/V5__add_member_ownership_columns.sql)
 2. V6는 기존 행이 있으면 백엔드 환경에 명시한 소유자 계정을 만들고 소유자 없는 행 전체를 그 계정에 귀속한다. 앱은 이행에 앞서 기존 데이터와 소유자 설정을 검사한다. 운영 절차는 [기존 데이터 이전](engineering-workflow.md#기존-데이터를-회원-계정으로-이전)을 따른다. [V6 데이터 이행](../../backend/src/main/java/db/migration/V6__backfill_member_ownership.java), [이행 전 검사](../../backend/src/main/java/com/align/infra/migration/AlignFlywayConfig.java)
 3. V7은 `member_id`를 필수로 만들고 회원별 외래 키, 유일 키, 조회 인덱스를 적용한다. [V7 소유권 제약](../../backend/src/main/resources/db/migration/V7__enforce_member_ownership.sql)
+
+### 시간표 공유 저장
+
+Flyway V8은 `schedule_share` 테이블을 추가한다. `member_id`는 회원을 참조하고, `(member_id, plan_date)` 유일 키로 회원과 계획 날짜마다 한 행을 유지한다. 유일 키가 있는 `token_hash`에는 SHA-256 해시를 저장한다. 원본 토큰은 발급 응답에서만 반환한다. `created_at_utc`, `expires_at_utc`, `revoked_at_utc`, `show_titles`는 발급·만료·회수 및 공개 설정을 기록한다. [V8 스키마](../../backend/src/main/resources/db/migration/V8__create_schedule_share.sql), [토큰 생성·해시](../../backend/src/main/java/com/align/domain/share/service/ScheduleShareToken.java)
+
+`snapshot_items`는 발급 때 공개 범위를 적용한 시간표 항목의 시작·종료 시각과 공개 제목을 JSON으로 저장한다. 공개 조회는 이 저장본을 읽으며 회원 정보와 원본 항목의 ID·상태·태그·연결은 공개 응답에서 제외한다. 다시 발급하면 같은 행의 해시와 저장본을 교체한다. 서버는 회수 여부와 만료 시각을 조회할 때 확인한다.
 
 ### 확정 데이터 처리 정책
 

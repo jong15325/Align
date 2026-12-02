@@ -73,7 +73,9 @@ export const formatPlanDate = (date: string) =>
 
 export const scheduleTime = (dateTime: string) => dateTime.slice(11, 16)
 
-export const scheduleTimeSpan = <Item extends TimedDayItem>(
+export const scheduleTimeSpan = <
+    Item extends Pick<TimedDayItem, 'planDate' | 'startsAt' | 'endsAt'>,
+>(
     entry: Item,
     date = entry.planDate,
 ) => {
