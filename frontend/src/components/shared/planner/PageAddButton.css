@@ -1,7 +1,7 @@
 @media (width < 1024px) {
     .planner-page-add {
         position: fixed;
-        right: calc(1rem + env(safe-area-inset-right));
+        right: calc(var(--phone-column-inset) + 1rem + env(safe-area-inset-right));
         bottom: calc(1rem + env(safe-area-inset-bottom));
         z-index: 20;
         display: grid;
@@ -42,6 +42,6 @@
     }
 
     main:has(.planner-page-add) + .footer {
-        padding-right: calc(52px + 2rem + env(safe-area-inset-right));
+        padding-right: calc(var(--phone-column-inset) + 52px + 2rem + env(safe-area-inset-right));
     }
 }

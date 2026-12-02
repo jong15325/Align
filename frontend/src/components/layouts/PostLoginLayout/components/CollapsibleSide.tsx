@@ -22,6 +22,7 @@ const CollapsibleSide = ({ children }: CommonProps) => {
                 <div className="flex flex-col flex-auto min-h-screen min-w-0 relative w-full">
                     <Header
                         className="shadow-sm dark:shadow-2xl"
+                        wrapperClass="max-sm:mx-auto max-sm:max-w-phone"
                         headerStart={
                             showSideNav ? <SideNavToggle /> : <MobileNav />
                         }

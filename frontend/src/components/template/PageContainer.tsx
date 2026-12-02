@@ -156,6 +156,7 @@ const PageContainer = (props: PageContainerProps) => {
                         <div
                             className={classNames(
                                 pageContainerDefaultClass,
+                                'max-sm:mx-auto max-sm:max-w-phone',
                                 pageContainerType !== 'gutterless' &&
                                     pageContainerGutterClass,
                                 pageContainerType === 'contained' &&
