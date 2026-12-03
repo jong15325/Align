@@ -24,8 +24,11 @@ import {
 } from './scheduleTime'
 
 type TextField = 'title' | 'planDate' | 'startsAt' | 'endsAt'
-type FieldError = { field: TextField; message: string }
+type ItemKind = 'schedule' | 'task' | 'occurrence'
+type FieldError = { field: TextField; message: string; kind: ItemKind }
 type DateOffset = 0 | 1
+
+export type DatedTaskDraft = Omit<ScheduleInput, 'autoStart'>
 
 const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/
 
@@ -41,7 +44,7 @@ const initialDraft = (planDate: string, entry?: ScheduledItem) => ({
         ? 1
         : 0) as DateOffset,
     includeEnd: !!entry?.endsAt,
-    includeTime: entry ? !!entry.startsAt : true,
+    includeTime: entry ? !!entry.startsAt : undefined,
     autoStart: entry?.autoStart ?? false,
     tagIds: entry?.tags.map(({ id }) => id) ?? [],
     tagsEdited: false,
@@ -59,14 +62,18 @@ type Props = {
     onClose: () => void
 } & (
     | {
-          allowUntimed: true
+          kind: 'occurrence'
           onSave: (
               draft: ScheduleInput,
               reselectAutoStart: boolean,
           ) => Promise<void>
       }
     | {
-          allowUntimed?: false
+          kind: 'task'
+          onSave: (draft: DatedTaskDraft) => Promise<void>
+      }
+    | {
+          kind: 'schedule'
           onSave: (
               draft: NewSchedule,
               reselectAutoStart: boolean,
@@ -77,6 +84,7 @@ type Props = {
 const ScheduleFields = (props: Props) => {
     const {
         idPrefix,
+        kind,
         planDate,
         entry,
         moveOnly,
@@ -90,7 +98,9 @@ const ScheduleFields = (props: Props) => {
     const closeId = `${idPrefix}-cancel`
     const [draft, setDraft] = useState(() => initialDraft(planDate, entry))
     const [reselectAutoStart, setReselectAutoStart] = useState(false)
-    const [fieldError, setFieldError] = useState<FieldError>()
+    const [error, setFieldError] = useState<FieldError>()
+    const fieldError = error?.kind === kind ? error : undefined
+    const timed = kind === 'schedule' || (draft.includeTime ?? !!draft.startsAt)
 
     useEffect(() => {
         const frame = requestAnimationFrame(() => {
@@ -109,7 +119,7 @@ const ScheduleFields = (props: Props) => {
     }, [idPrefix, moveOnly])
 
     const rejectField = (field: TextField, message: string) => {
-        setFieldError({ field, message })
+        setFieldError({ field, message, kind })
         document.getElementById(fieldId(field))?.focus()
     }
 
@@ -132,7 +142,6 @@ const ScheduleFields = (props: Props) => {
             rejectField('planDate', '계획 날짜를 확인해 주세요.')
             return
         }
-        const timed = !props.allowUntimed || values.includeTime
         if (
             timed &&
             values.planDate === maxScheduleDate &&
@@ -172,16 +181,24 @@ const ScheduleFields = (props: Props) => {
             title,
             planDate: values.planDate,
             endsAt,
-            autoStart: timed && values.autoStart,
             tagIds: values.tagsEdited ? values.tagIds : undefined,
         }
-        if (props.allowUntimed) {
+        if (props.kind === 'task') {
+            void props.onSave({ ...placement, startsAt })
+        } else if (props.kind === 'occurrence') {
             void props.onSave(
-                { ...placement, startsAt },
+                {
+                    ...placement,
+                    startsAt,
+                    autoStart: timed && values.autoStart,
+                },
                 timed && reselectAutoStart,
             )
         } else if (startsAt) {
-            void props.onSave({ ...placement, startsAt }, reselectAutoStart)
+            void props.onSave(
+                { ...placement, startsAt, autoStart: values.autoStart },
+                reselectAutoStart,
+            )
         }
     }
 
@@ -258,11 +275,11 @@ const ScheduleFields = (props: Props) => {
                     />
                     {renderError('planDate')}
                 </FormItem>
-                {props.allowUntimed && (
+                {kind !== 'schedule' && (
                     <Checkbox
                         name="includeTime"
                         className="min-h-10"
-                        checked={draft.includeTime}
+                        checked={timed}
                         disabled={saving}
                         onChange={(_, event) =>
                             update({ includeTime: event.currentTarget.checked })
@@ -271,7 +288,7 @@ const ScheduleFields = (props: Props) => {
                         시간 정하기
                     </Checkbox>
                 )}
-                {!moveOnly && (!props.allowUntimed || draft.includeTime) && (
+                {!moveOnly && timed && (
                     <>
                         <div
                             className="planner-time-grid"
@@ -319,24 +336,26 @@ const ScheduleFields = (props: Props) => {
                         </div>
                         {renderError('startsAt')}
                         {renderError('endsAt')}
-                        <div className="planner-switch">
-                            <span>시작 시각에 자동으로 시작</span>
-                            <Switcher
-                                name="autoStart"
-                                aria-label="시작 시각에 자동으로 시작"
-                                checked={draft.autoStart}
-                                disabled={saving}
-                                onChange={(_, event) => {
-                                    const autoStart =
-                                        event.currentTarget.checked
-                                    setDraft((current) => ({
-                                        ...current,
-                                        autoStart,
-                                    }))
-                                    setReselectAutoStart(autoStart)
-                                }}
-                            />
-                        </div>
+                        {kind !== 'task' && (
+                            <div className="planner-switch">
+                                <span>시작 시각에 자동으로 시작</span>
+                                <Switcher
+                                    name="autoStart"
+                                    aria-label="시작 시각에 자동으로 시작"
+                                    checked={draft.autoStart}
+                                    disabled={saving}
+                                    onChange={(_, event) => {
+                                        const autoStart =
+                                            event.currentTarget.checked
+                                        setDraft((current) => ({
+                                            ...current,
+                                            autoStart,
+                                        }))
+                                        setReselectAutoStart(autoStart)
+                                    }}
+                                />
+                            </div>
+                        )}
                     </>
                 )}
             </section>
@@ -358,7 +377,7 @@ const ScheduleFields = (props: Props) => {
                             }))
                         }
                     />
-                    {props.allowUntimed && (
+                    {kind === 'occurrence' && (
                         <Button
                             type="button"
                             size="sm"

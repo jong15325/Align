@@ -365,7 +365,7 @@ const OccurrenceDialog = ({
                             </p>
                         )}
                         <ScheduleFields
-                            allowUntimed
+                            kind="occurrence"
                             actionsVisible={scope === 'once'}
                             idPrefix="occurrence-form"
                             entry={latest}

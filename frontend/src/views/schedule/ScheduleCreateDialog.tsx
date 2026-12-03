@@ -5,11 +5,13 @@ import PlannerDialog, {
     PlannerDialogActions,
 } from '@/components/shared/planner/PlannerDialog'
 import PlannerBadge from '@/components/shared/planner/PlannerBadge'
+import Segment from '@/components/ui/Segment'
 import Skeleton from '@/components/ui/Skeleton'
 import { getSchedule } from '@/services/ScheduleService'
 import type { NewSchedule, Schedule } from '@/services/ScheduleService'
 import type { ScheduleAction } from './ScheduleActions'
 import ScheduleFields from './ScheduleFields'
+import type { DatedTaskDraft } from './ScheduleFields'
 import { scheduleErrorMessage, scheduleErrorStatus } from './scheduleErrors'
 import {
     formatPlanDate,
@@ -24,6 +26,7 @@ export type ScheduleDialogTarget =
 type Props = {
     target: ScheduleDialogTarget
     onAdd: (draft: NewSchedule) => Promise<void>
+    onAddTask: (draft: DatedTaskDraft) => Promise<void>
     onEdit: (
         entry: Schedule,
         draft: NewSchedule,
@@ -47,10 +50,13 @@ const headings = {
 const fieldId = (name: TextField) => `schedule-form-${name}`
 const headingId = 'schedule-form-heading'
 const closeId = 'schedule-form-cancel'
+const kindButtonClass =
+    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
 
 const ScheduleDialog = ({
     target,
     onAdd,
+    onAddTask,
     onEdit,
     onDelete,
     onMissing,
@@ -63,6 +69,10 @@ const ScheduleDialog = ({
     const [feedback, setFeedback] = useState('')
     const [conflict, setConflict] = useState<'retry' | 'review' | 'missing'>()
     const [saving, setSaving] = useState(false)
+    const [createKind, setCreateKind] = useState<'schedule' | 'task'>(
+        'schedule',
+    )
+    const addingTask = target.action === 'create' && createKind === 'task'
     const inFlight = useRef(false)
     const heading = useRef<HTMLHeadingElement>(null)
 
@@ -124,14 +134,19 @@ const ScheduleDialog = ({
             if (closeAfter) onClose()
         } catch (error) {
             const code = scheduleErrorStatus(error)
-            if (code === 409) {
+            if (entryId && code === 409) {
                 await refreshConflict()
-            } else if (code === 404) {
+            } else if (entryId && code === 404) {
                 setConflict('missing')
                 setFeedback('일정을 찾을 수 없습니다.')
             } else {
                 setFeedback(
-                    scheduleErrorMessage(error, '일정을 저장하지 못했습니다.'),
+                    scheduleErrorMessage(
+                        error,
+                        addingTask
+                            ? '할 일을 추가하지 못했습니다.'
+                            : '일정을 저장하지 못했습니다.',
+                    ),
                 )
             }
         } finally {
@@ -144,6 +159,7 @@ const ScheduleDialog = ({
         run(() =>
             latest ? onEdit(latest, draft, reselectAutoStart) : onAdd(draft),
         )
+    const saveTask = (draft: DatedTaskDraft) => run(() => onAddTask(draft))
 
     const saveBlocked = conflict === 'retry' || conflict === 'missing'
     const notices = (
@@ -222,8 +238,41 @@ const ScheduleDialog = ({
                 tabIndex={-1}
                 className="planner-dialog-title"
             >
-                {headings[target.action]}
+                {addingTask ? '할 일 추가' : headings[target.action]}
             </h2>
+            {target.action === 'create' && (
+                <Segment
+                    className="mb-4"
+                    role="group"
+                    aria-label="추가할 항목 종류"
+                    value={createKind}
+                    onChange={(kind) => {
+                        if (kind === 'schedule' || kind === 'task') {
+                            setCreateKind(kind)
+                            setFeedback('')
+                        }
+                    }}
+                >
+                    <Segment.Item
+                        type="button"
+                        value="schedule"
+                        className={kindButtonClass}
+                        aria-pressed={!addingTask}
+                        disabled={saving}
+                    >
+                        일정
+                    </Segment.Item>
+                    <Segment.Item
+                        type="button"
+                        value="task"
+                        className={kindButtonClass}
+                        aria-pressed={addingTask}
+                        disabled={saving}
+                    >
+                        할 일
+                    </Segment.Item>
+                </Segment>
+            )}
             {entryId && !latest ? (
                 <>
                     {notices}
@@ -316,7 +365,9 @@ const ScheduleDialog = ({
                     saving={saving}
                     saveBlocked={saveBlocked}
                     feedback={notices}
-                    onSave={save}
+                    {...(addingTask
+                        ? { kind: 'task', onSave: saveTask }
+                        : { kind: 'schedule', onSave: save })}
                     onClose={closeIfIdle}
                 />
             )}

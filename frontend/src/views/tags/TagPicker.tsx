@@ -1,8 +1,9 @@
-import { useId } from 'react'
+import { useId, type ComponentType } from 'react'
+import { components, type MultiValueRemoveProps } from 'react-select'
 import useSWR from 'swr'
 import PlannerButton from '@/components/shared/planner/PlannerButton'
 import Select from '@/components/ui/Select'
-import { getTags, tagsKey } from '@/services/TagService'
+import { getTags, tagsKey, type Tag } from '@/services/TagService'
 import TagBadge from './TagBadge'
 
 type Props = {
@@ -11,6 +12,22 @@ type Props = {
     disabled?: boolean
     inputId?: string
 }
+
+type TagOption = { value: string; label: string; tag?: Tag }
+type TagRemoveProps = MultiValueRemoveProps<TagOption, true>
+
+const MultiValueRemove =
+    components.MultiValueRemove as ComponentType<TagRemoveProps>
+
+const TagRemove = (props: TagRemoveProps) => (
+    <MultiValueRemove
+        {...props}
+        innerProps={{
+            ...props.innerProps,
+            'aria-label': `${props.data.label} 태그 해제`,
+        }}
+    />
+)
 
 const TagPicker = ({ value, onChange, disabled, inputId }: Props) => {
     const generatedId = useId()
@@ -33,7 +50,7 @@ const TagPicker = ({ value, onChange, disabled, inputId }: Props) => {
 
     return (
         <div className="min-w-0">
-            <Select
+            <Select<TagOption, true>
                 isMulti
                 className="planner-tag-select"
                 inputId={inputId ?? generatedId}
@@ -41,6 +58,7 @@ const TagPicker = ({ value, onChange, disabled, inputId }: Props) => {
                 isDisabled={disabled || !data}
                 isLoading={isLoading}
                 options={options}
+                components={{ MultiValueRemove: TagRemove }}
                 classNames={{
                     multiValue: () =>
                         'flex items-center gap-0.5 m-0.5 pr-1 max-w-full min-w-0',
