@@ -1,0 +1,47 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      SERVER_ADDRESS: 0.0.0.0
+      ALIGN_DB_URL: ${ALIGN_DEPLOY_DB_URL:-jdbc:mysql://mysql:3306/align_deploy}
+      ALIGN_DB_USER: ${ALIGN_DEPLOY_DB_USER:-align_deploy}
+      ALIGN_DB_PASSWORD: ${ALIGN_DEPLOY_DB_PASSWORD:?Set ALIGN_DEPLOY_DB_PASSWORD}
+      ALIGN_LEGACY_OWNER_LOGIN_ID: ${ALIGN_LEGACY_OWNER_LOGIN_ID:-}
+      ALIGN_LEGACY_OWNER_NAME: ${ALIGN_LEGACY_OWNER_NAME:-}
+      ALIGN_LEGACY_OWNER_PASSWORD: ${ALIGN_LEGACY_OWNER_PASSWORD:-}
+      ALIGN_SESSION_COOKIE_SECURE: ${ALIGN_SESSION_COOKIE_SECURE:-false}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8082/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    networks:
+      default: {}
+      public-edge:
+        aliases:
+          - align-frontend
+    ports:
+      - "127.0.0.1:${ALIGN_DEPLOY_HTTP_PORT:-18482}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/index.html"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+networks:
+  public-edge:
+    external: true
