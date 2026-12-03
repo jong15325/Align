@@ -23,6 +23,7 @@ server:
   port: 8082
   servlet:
     session:
+      timeout: 12h
       cookie:
         http-only: true
         same-site: lax
