@@ -76,6 +76,14 @@ const DateTable = (props: DateTableProps) => {
             return (
                 <div key={index} className="day-picker">
                     <Header
+                        previousLabel={
+                            locale.startsWith('ko')
+                                ? '이전 달'
+                                : 'Previous month'
+                        }
+                        nextLabel={
+                            locale.startsWith('ko') ? '다음 달' : 'Next month'
+                        }
                         hasNext={
                             index + 1 === dateViewCount &&
                             isMonthInRange({

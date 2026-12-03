@@ -117,7 +117,7 @@ const CalendarBase = (props: CalendarBaseProps) => {
             ? payload.cellIndex
             : payload.cellIndex + (direction === 'right' ? n : -n)
 
-        const dayToFocus = daysRefs.current[monthIndex][rowIndex][cellIndex]
+        const dayToFocus = daysRefs.current[monthIndex][rowIndex]?.[cellIndex]
 
         if (!dayToFocus) {
             return
@@ -197,6 +197,7 @@ const CalendarBase = (props: CalendarBaseProps) => {
         >
             {selectionState === 'year' && (
                 <YearTable
+                    locale={finalLocale}
                     value={yearSelection as number}
                     minYear={minYear}
                     maxYear={maxYear}
@@ -264,7 +265,11 @@ const CalendarBase = (props: CalendarBaseProps) => {
                     isDateFirstInRange={isDateFirstInRange}
                     isDateLastInRange={isDateLastInRange}
                     weekendDays={weekendDays}
-                    onMonthChange={setMonth}
+                    onMonthChange={(next) => {
+                        setMonth(next)
+                        setYearSelection(next.getFullYear())
+                        setMonthSelection(next.getMonth())
+                    }}
                     onNextLevel={(view) => setSelectionState(view)}
                     onDayKeyDown={handleDayKeyDown}
                     onChange={onChange}

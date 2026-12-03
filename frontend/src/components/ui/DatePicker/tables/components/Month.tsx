@@ -1,4 +1,3 @@
-import { useMemo } from 'react'
 import classNames from 'classnames'
 import dayjs from 'dayjs'
 import Day from './Day'
@@ -114,9 +113,7 @@ const Month = (props: MonthProps) => {
         : value instanceof Date
 
     const hasValueInMonthRange =
-        value instanceof Date &&
-        dayjs(value).isAfter(dayjs(month).startOf('month')) &&
-        dayjs(value).isBefore(dayjs(month).endOf('month'))
+        value instanceof Date && dayjs(value).isSame(month, 'month')
 
     const getDayPropsParams = {
         month: month as Date,
@@ -130,21 +127,13 @@ const Month = (props: MonthProps) => {
         weekendDays,
     }
 
-    const firstIncludedDay = useMemo(
-        () =>
-            days
-                .flatMap((_) => _)
-                .find((date) => {
-                    const dayProps = getDayProps({
-                        ...getDayPropsParams,
-                        ...{ date },
-                    })
-
-                    return !dayProps.disabled && !dayProps.outOfMonth
-                }) || dayjs(month).startOf('month').toDate(),
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [],
-    )
+    const firstIncludedDay = days.flat().find((date) => {
+        const { disabled, outOfMonth } = getDayProps({
+            ...getDayPropsParams,
+            date,
+        })
+        return !disabled && !outOfMonth
+    })
 
     const rows = days.map((row, rowIndex) => {
         const cells = row.map((date, cellIndex) => {
@@ -178,7 +167,7 @@ const Month = (props: MonthProps) => {
                             dayProps.lastInRange ||
                             isDateLastInRange(date, dayProps)
                         }
-                        firstInMonth={isSameDate(date, firstIncludedDay)}
+                        firstInMonth={date === firstIncludedDay}
                         selected={dayProps.selected || dayProps.selectedInRange}
                         hasValue={hasValueInMonthRange}
                         className={

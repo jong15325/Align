@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import Alert from '@/components/ui/Alert'
 import Button from '@/components/shared/planner/PlannerButton'
-import PlannerDialog from '@/components/shared/planner/PlannerDialog'
+import PlannerDialog, {
+    PlannerDialogActions,
+} from '@/components/shared/planner/PlannerDialog'
 import PlannerBadge from '@/components/shared/planner/PlannerBadge'
 import Skeleton from '@/components/ui/Skeleton'
 import { getSchedule } from '@/services/ScheduleService'
@@ -237,7 +239,7 @@ const ScheduleDialog = ({
                             />
                         </div>
                     )}
-                    <div className="planner-dialog-actions">
+                    <PlannerDialogActions>
                         <Button
                             id={closeId}
                             type="button"
@@ -256,7 +258,7 @@ const ScheduleDialog = ({
                                 다시 불러오기
                             </Button>
                         )}
-                    </div>
+                    </PlannerDialogActions>
                 </>
             ) : target.action === 'delete' && latest ? (
                 <>
@@ -279,7 +281,7 @@ const ScheduleDialog = ({
                         </div>
                     )}
                     {notices}
-                    <div className="planner-dialog-actions">
+                    <PlannerDialogActions>
                         <Button
                             id={closeId}
                             type="button"
@@ -299,7 +301,7 @@ const ScheduleDialog = ({
                         >
                             삭제
                         </Button>
-                    </div>
+                    </PlannerDialogActions>
                 </>
             ) : (
                 <ScheduleFields

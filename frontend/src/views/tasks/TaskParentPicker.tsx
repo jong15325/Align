@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import useSWR from 'swr'
 import PlannerButton from '@/components/shared/planner/PlannerButton'
-import { FormItem } from '@/components/ui/Form'
-import Select from '@/components/ui/Select'
+import Checkbox from '@/components/ui/Checkbox'
 import { getTaskParents, taskParentsKey } from '@/services/TaskService'
 import type { TaskParent } from '@/services/TaskService'
 import { getSeoulDate } from '../schedule/scheduleTime'
@@ -14,7 +13,7 @@ import {
 } from './taskParents'
 import type { ParentUpdates } from './taskParents'
 
-const fieldId = 'task-detail-candidate'
+const dateId = 'task-detail-candidate-date'
 
 const TaskParentPicker = ({
     initialDate,
@@ -44,19 +43,17 @@ const TaskParentPicker = ({
         const label = parentSummary(candidate)
         labels.set(label, (labels.get(label) ?? 0) + 1)
     }
-    const options = candidates
-        .filter((candidate) => !selected.some(({ id }) => candidate.id === id))
-        .map((parent) => {
-            const label = parentSummary(parent)
-            return {
-                parent,
-                value: parent.id,
-                label:
-                    (labels.get(label) ?? 0) > 1
-                        ? label + ' · 일정 번호 ' + parent.id
-                        : label,
+    const remove = (parent: TaskParent) => {
+        onRemove(parent)
+        requestAnimationFrame(() => {
+            if (document.activeElement === document.body) {
+                const destination =
+                    document.getElementById(dateId) ??
+                    document.getElementById('task-detail-placement')
+                destination?.focus()
             }
         })
+    }
 
     return (
         <fieldset className="flex min-w-0 flex-col gap-3">
@@ -117,24 +114,7 @@ const TaskParentPicker = ({
                                         size="sm"
                                         disabled={disabled}
                                         aria-label={label + ' 연결 해제'}
-                                        onClick={() => {
-                                            onRemove(parent)
-                                            requestAnimationFrame(() => {
-                                                if (
-                                                    document.activeElement ===
-                                                    document.body
-                                                ) {
-                                                    ;(
-                                                        document.getElementById(
-                                                            fieldId,
-                                                        ) ??
-                                                        document.getElementById(
-                                                            'task-detail-placement',
-                                                        )
-                                                    )?.focus()
-                                                }
-                                            })
-                                        }}
+                                        onClick={() => remove(parent)}
                                     >
                                         연결 해제
                                     </PlannerButton>
@@ -149,32 +129,44 @@ const TaskParentPicker = ({
                 </p>
             )}
             <TaskDateField
-                id="task-detail-candidate-date"
+                id={dateId}
                 label="연결할 일정 날짜"
                 value={date}
                 disabled={disabled}
                 onChange={setDate}
             />
-            <FormItem className="!mb-0" label="연결할 일정" htmlFor={fieldId}>
-                <Select<(typeof options)[number]>
-                    inputId={fieldId}
-                    value={null}
-                    isDisabled={disabled}
-                    isLoading={isLoading}
-                    options={options}
-                    placeholder="일정 선택"
-                    noOptionsMessage={() => '연결할 일정이 없습니다.'}
-                    loadingMessage={() => '일정을 불러오는 중입니다.'}
-                    formatOptionLabel={(option) => (
-                        <span className="min-w-0 [overflow-wrap:anywhere]">
-                            {option.label}
-                        </span>
-                    )}
-                    onChange={(option) => {
-                        if (option) onAdd(option.parent)
-                    }}
-                />
-            </FormItem>
+            <fieldset className="min-w-0">
+                <legend className="mb-1 font-semibold">연결할 일정</legend>
+                {isLoading && <p role="status">일정을 불러오는 중입니다.</p>}
+                {!isLoading && !error && !candidates.length && (
+                    <p>연결할 일정이 없습니다.</p>
+                )}
+                {!!candidates.length && (
+                    <div className="grid min-w-0 divide-y divide-gray-200 rounded-xl border border-gray-200 bg-white px-2 dark:divide-gray-700 dark:border-gray-700 dark:bg-gray-800">
+                        {candidates.map((parent) => {
+                            const summary = parentSummary(parent)
+                            const linked = selected.find(
+                                ({ id }) => id === parent.id,
+                            )
+                            return (
+                                <Checkbox
+                                    key={parent.id}
+                                    className="min-h-11 min-w-0 py-1.5 [overflow-wrap:anywhere] focus-within:outline-2 focus-within:outline-teal-700 [&_.checkbox-wrapper]:shrink-0"
+                                    checked={!!linked}
+                                    disabled={disabled}
+                                    onChange={() =>
+                                        linked ? remove(linked) : onAdd(parent)
+                                    }
+                                >
+                                    {summary}
+                                    {(labels.get(summary) ?? 0) > 1 &&
+                                        ' · 일정 번호 ' + parent.id}
+                                </Checkbox>
+                            )
+                        })}
+                    </div>
+                )}
+            </fieldset>
             {error && (
                 <div className="flex flex-wrap items-center gap-2">
                     <p className="text-error" role="alert">

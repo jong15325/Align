@@ -18,6 +18,8 @@ import java.util.Optional;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -55,8 +57,56 @@ class TagServiceTest {
             return tag;
         });
 
-        assertThat(service.create(MEMBER_ID, "\u00a0Ｒｅａｄｉｎｇ\t")).isEqualTo(new TagResponse("1", "Ｒｅａｄｉｎｇ", 0));
-        assertThat(service.create(MEMBER_ID, "reading").name()).isEqualTo("reading");
+        assertThat(service.create(MEMBER_ID, "\u00a0Ｒｅａｄｉｎｇ\t", null))
+            .isEqualTo(new TagResponse("1", "Ｒｅａｄｉｎｇ", "teal", 0));
+        assertThat(service.create(MEMBER_ID, "reading", "blue").name()).isEqualTo("reading");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"blue", "teal", "green", "orange", "pink", "purple"})
+    void createsTagsWithTheSelectedColor(String color) {
+        when(tags.saveAndFlush(any(Tag.class))).thenAnswer(invocation -> {
+            Tag tag = invocation.getArgument(0);
+            ReflectionTestUtils.setField(tag, "id", 1L);
+            return tag;
+        });
+        assertThat(service.create(MEMBER_ID, "독서", color)).isEqualTo(new TagResponse("1", "독서", color, 0));
+    }
+
+    @Test
+    void changingOnlyColorAndThenRenamingWithoutColorPreservesAssignmentsAndTheNewColor() {
+        Tag tag = tag(4L, "독서");
+        when(tags.findForUpdate(MEMBER_ID, 4L)).thenReturn(Optional.of(tag));
+        when(tags.saveAndFlush(tag)).thenReturn(tag);
+
+        assertThat(service.update(MEMBER_ID, 4L, "독서", "pink", 0).color()).isEqualTo("pink");
+        assertThat(service.update(MEMBER_ID, 4L, "책 읽기", null, 0))
+            .isEqualTo(new TagResponse("4", "책 읽기", "pink", 0));
+        verifyNoInteractions(assignments);
+    }
+
+    @Test
+    void invalidColorsAndStaleEditsLeaveTheTagUntouched() {
+        Tag tag = tag(4L, "독서");
+        when(tags.findForUpdate(MEMBER_ID, 4L)).thenReturn(Optional.of(tag));
+
+        assertThatThrownBy(() -> service.create(MEMBER_ID, "책", "BLUE")).isInstanceOf(TagValidationException.class);
+        assertThatThrownBy(() -> service.update(MEMBER_ID, 4L, "책", "#cc4d7f", 0))
+            .isInstanceOf(TagValidationException.class);
+        assertThatThrownBy(() -> service.update(MEMBER_ID, 4L, "책", "green", 1))
+            .isInstanceOf(TagVersionConflictException.class);
+        assertThat(TagResponse.from(tag)).isEqualTo(new TagResponse("4", "독서", "teal", 0));
+        verifyNoInteractions(assignments);
+    }
+
+    @Test
+    void updateRequiresATagOwnedByTheRequestingMember() {
+        when(tags.findForUpdate(MEMBER_ID, 4L)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.update(MEMBER_ID, 4L, "책", "green", 0))
+            .isInstanceOf(TagService.TagNotFoundException.class);
+        verify(tags).findForUpdate(MEMBER_ID, 4L);
+        verifyNoMoreInteractions(tags);
+        verifyNoInteractions(assignments);
     }
 
     @Test
@@ -64,7 +114,7 @@ class TagServiceTest {
         var duplicateKey = new ConstraintViolationException("duplicate", new SQLException(), "tag.uk_tag_member_name_key");
         when(tags.saveAndFlush(any(Tag.class))).thenThrow(new DataIntegrityViolationException("duplicate", duplicateKey));
 
-        assertThatThrownBy(() -> service.create(MEMBER_ID, "독서")).isInstanceOf(TagNameConflictException.class);
+        assertThatThrownBy(() -> service.create(MEMBER_ID, "독서", null)).isInstanceOf(TagNameConflictException.class);
     }
 
     @Test
@@ -121,7 +171,7 @@ class TagServiceTest {
     }
 
     private static Tag tag(long id, String name) {
-        Tag tag = new Tag(MEMBER_ID, name, name);
+        Tag tag = new Tag(MEMBER_ID, name, name, "teal");
         ReflectionTestUtils.setField(tag, "id", id);
         return tag;
     }

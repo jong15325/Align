@@ -38,6 +38,14 @@ export interface TimeInputProps extends CommonProps {
     suffix?: string | ReactNode
     timeFieldPlaceholder?: string
     timeFieldClass?: string
+    // Preserve incomplete HH:mm drafts until the owning form validates them.
+    timeText?: {
+        value: string
+        onChange: (value: string) => void
+        hoursLabel: string
+        minutesLabel: string
+        describedBy?: string
+    }
     unstyle?: boolean
     value?: Value
 }
@@ -65,6 +73,7 @@ const TimeInput = (props: TimeInputProps) => {
         suffix = <HiOutlineClock className="text-lg" />,
         timeFieldPlaceholder = '--',
         timeFieldClass,
+        timeText,
         value,
         ...rest
     } = props
@@ -170,6 +179,11 @@ const TimeInput = (props: TimeInputProps) => {
         hoursRef?.current?.focus()
     }
 
+    const [hours, minutes = ''] = timeText?.value.split(':') ?? []
+    const changeText = (hour: string, minute: string) => {
+        timeText?.onChange(hour || minute ? `${hour}:${minute}` : '')
+    }
+
     const suffixSlot =
         clearable && _value ? <CloseButton onClick={handleClear} /> : suffix
 
@@ -190,7 +204,7 @@ const TimeInput = (props: TimeInputProps) => {
                 <TimeInputField
                     ref={useMergedRef(hoursRef as Ref<HTMLInputElement>, ref)}
                     withSeparator
-                    value={time.hours}
+                    value={timeText ? hours : time.hours}
                     setValue={(val) =>
                         setTime((current) => ({ ...current, hours: val }))
                     }
@@ -198,14 +212,24 @@ const TimeInput = (props: TimeInputProps) => {
                     className={timeFieldClass}
                     max={format === '12' ? 12 : 23}
                     placeholder={timeFieldPlaceholder}
-                    aria-label="hours"
+                    aria-label={timeText?.hoursLabel ?? 'hours'}
+                    aria-invalid={isTimeInputInvalid || undefined}
+                    aria-describedby={timeText?.describedBy}
                     disabled={disabled}
                     name={name}
+                    onDigitsChange={
+                        timeText
+                            ? (digits, advance) => {
+                                  changeText(digits, minutes)
+                                  if (advance) minutesRef.current?.focus()
+                              }
+                            : undefined
+                    }
                     onChange={handleHoursChange}
                 />
                 <TimeInputField
                     ref={minutesRef as Ref<HTMLInputElement>}
-                    value={time.minutes}
+                    value={timeText ? minutes : time.minutes}
                     setValue={(val) =>
                         setTime((current) => ({ ...current, minutes: val }))
                     }
@@ -213,8 +237,15 @@ const TimeInput = (props: TimeInputProps) => {
                     withSeparator={showSeconds}
                     max={59}
                     placeholder={timeFieldPlaceholder}
-                    aria-label="minutes"
+                    aria-label={timeText?.minutesLabel ?? 'minutes'}
+                    aria-invalid={isTimeInputInvalid || undefined}
+                    aria-describedby={timeText?.describedBy}
                     disabled={disabled}
+                    onDigitsChange={
+                        timeText
+                            ? (digits) => changeText(hours, digits)
+                            : undefined
+                    }
                     onChange={handleMinutesChange}
                 />
                 {showSeconds && (

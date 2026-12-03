@@ -15,7 +15,7 @@ import {
     formatPlanDate,
     formatScheduleRange,
     scheduleStatusLabels,
-    scheduleTimeSpan,
+    timelineRows,
 } from './scheduleTime'
 
 const ScheduleTimeline = ({
@@ -33,13 +33,11 @@ const ScheduleTimeline = ({
     onGapOpen: (kind: GapItemKind, startsAt: string, triggerId: string) => void
     onTaskCompletion: TodayTaskCompletion
 }) => {
-    const rows = schedule.map((entry) => scheduleTimeSpan(entry))
-    let lastEnd = 0
-    let confirmedEnd: string | null = null
+    const rows = timelineRows(schedule)
 
     return (
         <Timeline className="[&_.timeline-item-content]:min-w-0 [&_.timeline-item-wrapper]:min-w-0">
-            {rows.flatMap(({ entry, start, end }) => {
+            {rows.flatMap(({ entry, start, end, gapStart }) => {
                 const key = dayItemKey(entry)
                 const overlaps = rows.filter(
                     (other) =>
@@ -47,13 +45,6 @@ const ScheduleTimeline = ({
                         other.start < end &&
                         start < other.end,
                 )
-                const gapStart = lastEnd < start ? confirmedEnd : null
-                if (end > lastEnd) {
-                    confirmedEnd = entry.endsAt ?? null
-                    lastEnd = end
-                } else if (end === lastEnd && entry.endsAt) {
-                    confirmedEnd = entry.endsAt
-                }
 
                 const row = (
                     <Timeline.Item

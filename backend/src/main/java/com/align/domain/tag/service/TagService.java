@@ -8,6 +8,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -25,6 +26,8 @@ import com.align.domain.tag.repository.TagRepository;
 @Service
 public class TagService {
 
+    private static final Set<String> COLORS = Set.of("blue", "teal", "green", "orange", "pink", "purple");
+
     private final TagRepository tags;
     private final TagAssignmentRepository assignments;
 
@@ -39,16 +42,16 @@ public class TagService {
     }
 
     @Transactional
-    public TagResponse create(long memberId, String requestedName) {
+    public TagResponse create(long memberId, String requestedName, String requestedColor) {
         String name = displayName(requestedName);
-        return persist(new Tag(memberId, name, nameKey(name)));
+        return persist(new Tag(memberId, name, nameKey(name), color(requestedColor, "teal")));
     }
 
     @Transactional
-    public TagResponse rename(long memberId, long id, String requestedName, long version) {
+    public TagResponse update(long memberId, long id, String requestedName, String requestedColor, long version) {
         Tag tag = findAtVersionForUpdate(memberId, id, version);
         String name = displayName(requestedName);
-        tag.rename(name, nameKey(name));
+        tag.update(name, nameKey(name), color(requestedColor, tag.getColor()));
         return persist(tag);
     }
 
@@ -174,6 +177,16 @@ public class TagService {
             }
             throw exception;
         }
+    }
+
+    private static String color(String value, String fallback) {
+        if (value == null) {
+            return fallback;
+        }
+        if (!COLORS.contains(value)) {
+            throw new TagValidationException("지원하지 않는 태그 색상입니다.");
+        }
+        return value;
     }
 
     private static String displayName(String value) {

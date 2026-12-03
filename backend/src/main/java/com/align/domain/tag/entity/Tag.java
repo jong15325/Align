@@ -25,6 +25,9 @@ public class Tag {
     @Column(name = "name_key", nullable = false, length = 128)
     private String nameKey;
 
+    @Column(nullable = false, length = 16)
+    private String color;
+
     @Version
     @Column(nullable = false)
     private long version;
@@ -32,14 +35,15 @@ public class Tag {
     protected Tag() {
     }
 
-    public Tag(long memberId, String name, String nameKey) {
+    public Tag(long memberId, String name, String nameKey, String color) {
         this.memberId = memberId;
-        rename(name, nameKey);
+        update(name, nameKey, color);
     }
 
-    public void rename(String name, String nameKey) {
+    public void update(String name, String nameKey, String color) {
         this.name = name;
         this.nameKey = nameKey;
+        this.color = color;
     }
 
     public Long getId() {
@@ -48,6 +52,10 @@ public class Tag {
 
     public String getName() {
         return name;
+    }
+
+    public String getColor() {
+        return color;
     }
 
     public long getVersion() {

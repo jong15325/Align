@@ -91,6 +91,23 @@ export const scheduleTimeSpan = <
     }
 }
 
+// Only an explicit end can open a gap, even when several items overlap.
+export const timelineRows = (schedule: TimedDayItem[]) => {
+    let lastEnd = 0
+    let confirmedEnd: string | null = null
+    return schedule.map((entry) => {
+        const { start, end } = scheduleTimeSpan(entry)
+        const gapStart: string | null = lastEnd < start ? confirmedEnd : null
+        if (end > lastEnd) {
+            confirmedEnd = entry.endsAt ?? null
+            lastEnd = end
+        } else if (end === lastEnd && entry.endsAt) {
+            confirmedEnd = entry.endsAt
+        }
+        return { entry, start, end, gapStart }
+    })
+}
+
 export const formatScheduleTime = (dateTime: string, planDate: string) =>
     `${dateTime.slice(0, 10) > planDate ? '다음 날 ' : ''}${scheduleTime(dateTime)}`
 

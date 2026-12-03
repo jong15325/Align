@@ -4,12 +4,15 @@ import {
     HiOutlineCheck,
     HiOutlineClipboardDocument,
     HiOutlineLink,
+    HiOutlineShare,
     HiOutlineXMark,
 } from 'react-icons/hi2'
 import PlannerButton from '@/components/shared/planner/PlannerButton'
-import PlannerDialog from '@/components/shared/planner/PlannerDialog'
+import PlannerRadioOption from '@/components/shared/planner/PlannerRadioOption'
+import PlannerDialog, {
+    PlannerDialogActions,
+} from '@/components/shared/planner/PlannerDialog'
 import Alert from '@/components/ui/Alert'
-import Card from '@/components/ui/Card'
 import Input from '@/components/ui/Input'
 import Radio from '@/components/ui/Radio'
 import type {
@@ -38,11 +41,11 @@ const expiresFormatter = new Intl.DateTimeFormat('ko-KR', {
     hourCycle: 'h23',
 })
 const visibilityChoices = [
-    { showTitles: false, label: '시간만', description: '일정 제목을 숨겨요.' },
+    { showTitles: false, label: '시간만', description: '일정 이름 숨김' },
     {
         showTitles: true,
         label: '시간과 제목',
-        description: '일정 제목도 보여줘요.',
+        description: '일정 이름 공개',
     },
 ]
 
@@ -81,24 +84,24 @@ const ShareScheduleDialog = ({
     return (
         <PlannerDialog
             isOpen
-            width={960}
+            width={850}
             closable={false}
             closeTimeoutMS={0}
             aria={{ labelledby: 'share-title', modal: true }}
             onRequestClose={close}
             onAfterOpen={() => title.current?.focus()}
         >
-            <div className="mb-4 flex items-start justify-between gap-2">
-                <div>
-                    <h2
-                        ref={title}
-                        id="share-title"
-                        className="text-xl font-semibold"
-                        tabIndex={-1}
-                    >
+            <div className="planner-dialog-title flex items-center gap-2 [&_h2]:text-xl">
+                <span className="planner-marker">
+                    <HiOutlineShare aria-hidden="true" />
+                </span>
+                <div className="min-w-0 flex-1">
+                    <h2 ref={title} id="share-title" tabIndex={-1}>
                         시간표 공유
                     </h2>
-                    <p className="mt-1 text-sm">{formatPlanDate(planDate)}</p>
+                    <p className="text-sm font-normal">
+                        {formatPlanDate(planDate)}
+                    </p>
                 </div>
                 <PlannerButton
                     type="button"
@@ -111,217 +114,197 @@ const ShareScheduleDialog = ({
                     onClick={close}
                 />
             </div>
-            <div className="grid min-w-0 items-start gap-4 md:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+            <div className="planner-grid">
                 <section
-                    className="min-w-0 md:col-start-2 md:row-start-1"
+                    className="planner-section"
                     aria-labelledby="share-settings-heading"
                 >
-                    <Card bodyClass="space-y-4 p-3 sm:p-4">
-                        <h3
-                            id="share-settings-heading"
-                            className="flex items-center gap-2 text-lg font-semibold"
-                        >
-                            <HiOutlineLink
-                                aria-hidden="true"
-                                className="text-sky-700 dark:text-sky-300"
-                            />
-                            공유 설정
-                        </h3>
-                        <fieldset
-                            className="min-w-0"
+                    <h3 id="share-settings-heading">
+                        <span className="planner-marker">
+                            <HiOutlineLink aria-hidden="true" />
+                        </span>
+                        공개 설정
+                    </h3>
+                    <fieldset className="min-w-0" disabled={!!share.pending}>
+                        <legend className="mb-2 font-semibold">
+                            공개 범위
+                        </legend>
+                        <Radio.Group
+                            className="grid min-w-0 grid-cols-2 gap-1.5"
+                            name="share-visibility"
+                            value={String(options.showTitles)}
                             disabled={!!share.pending}
+                            onChange={(value: string) =>
+                                updateOptions({ showTitles: value === 'true' })
+                            }
                         >
-                            <legend className="mb-2 font-semibold">
-                                공개할 정보
-                            </legend>
-                            <div className="grid grid-cols-2 gap-2 md:grid-cols-1">
-                                {visibilityChoices.map(
-                                    ({ showTitles, label, description }) => (
-                                        <Radio
-                                            key={label}
-                                            name="share-visibility"
-                                            value={String(showTitles)}
-                                            checked={
-                                                options.showTitles ===
-                                                showTitles
-                                            }
-                                            className="min-w-0 rounded-xl border border-gray-200 p-2.5 has-[:checked]:border-sky-500 has-[:checked]:bg-sky-50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-sky-700 dark:border-gray-600 dark:has-[:checked]:bg-sky-950"
-                                            onChange={() =>
-                                                updateOptions({ showTitles })
-                                            }
-                                        >
-                                            <span className="block text-sm">
-                                                {label}
-                                            </span>
-                                            <span className="block text-xs font-normal">
-                                                {description}
-                                            </span>
-                                        </Radio>
-                                    ),
+                            {visibilityChoices.map(
+                                ({ showTitles, label, description }) => (
+                                    <PlannerRadioOption
+                                        key={label}
+                                        value={String(showTitles)}
+                                        label={label}
+                                        description={description}
+                                    />
+                                ),
+                            )}
+                        </Radio.Group>
+                    </fieldset>
+                    <fieldset className="min-w-0" disabled={!!share.pending}>
+                        <legend className="mb-2 font-semibold">
+                            유효 기간
+                        </legend>
+                        <Radio.Group
+                            className="grid min-w-0 grid-cols-3 gap-1.5"
+                            name="share-expiry"
+                            value={options.expiresInDays}
+                            disabled={!!share.pending}
+                            onChange={(
+                                expiresInDays: ScheduleShareOptions['expiresInDays'],
+                            ) => updateOptions({ expiresInDays })}
+                        >
+                            {[1, 7, 30].map((days) => (
+                                <PlannerRadioOption
+                                    key={days}
+                                    value={days}
+                                    label={days + '일'}
+                                />
+                            ))}
+                        </Radio.Group>
+                    </fieldset>
+                    <p className="text-sm">
+                        링크를 가진 사람은 누구나 발급 시점의 시간표를 볼 수
+                        있어요. 같은 날짜의 새 링크를 만들면 기존 링크는
+                        종료돼요.
+                    </p>
+                    <div className="space-y-3">
+                        {share.active && (
+                            <p className="text-sm">
+                                현재 공유 중 ·{' '}
+                                {share.active.showTitles
+                                    ? '시간과 제목'
+                                    : '시간만'}
+                                <br />
+                                {expiresFormatter.format(
+                                    new Date(share.active.expiresAt),
+                                )}
+                                까지
+                            </p>
+                        )}
+                        {(share.reusableLink || share.active) && (
+                            <div className="flex flex-wrap items-center justify-between gap-x-2">
+                                {share.reusableLink && (
+                                    <a
+                                        href={share.reusableLink}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="inline-flex min-h-11 items-center gap-1 font-semibold text-sky-700 underline dark:text-sky-300"
+                                    >
+                                        받는 화면 보기{' '}
+                                        <HiOutlineArrowTopRightOnSquare aria-hidden="true" />
+                                    </a>
+                                )}
+                                {share.active && (
+                                    <PlannerButton
+                                        type="button"
+                                        size="sm"
+                                        tone="danger"
+                                        variant="plain"
+                                        className="min-h-11"
+                                        disabled={!!share.pending}
+                                        loading={share.pending === 'revoke'}
+                                        onClick={() => {
+                                            copyButton.current?.focus()
+                                            void share.run('revoke')
+                                        }}
+                                    >
+                                        공유 중지
+                                    </PlannerButton>
                                 )}
                             </div>
-                        </fieldset>
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                            <label
-                                htmlFor="share-expiry"
-                                className="font-semibold"
-                            >
-                                링크 유효 기간
-                            </label>
-                            <select
-                                id="share-expiry"
-                                value={options.expiresInDays}
-                                disabled={!!share.pending}
-                                className="h-11 rounded-lg border border-gray-300 bg-white px-2 text-sm focus-visible:outline-2 focus-visible:outline-primary dark:border-gray-600 dark:bg-gray-700"
-                                onChange={(event) => {
-                                    const days = Number(
-                                        event.currentTarget.value,
-                                    )
-                                    if (
-                                        days === 1 ||
-                                        days === 7 ||
-                                        days === 30
-                                    ) {
-                                        updateOptions({ expiresInDays: days })
-                                    }
-                                }}
-                            >
-                                {[1, 7, 30].map((days) => (
-                                    <option key={days} value={days}>
-                                        {days}일
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                        <p className="text-sm">
-                            링크를 가진 사람은 누구나 발급 시점의 시간표를 볼 수
-                            있어요. 같은 날짜의 새 링크를 만들면 기존 링크는
-                            종료돼요.
-                        </p>
-                        <div className="space-y-3 border-t border-gray-200 pt-3 dark:border-gray-700">
-                            {share.active && (
-                                <p className="text-sm">
-                                    현재 공유 중 ·{' '}
-                                    {share.active.showTitles
-                                        ? '시간과 제목'
-                                        : '시간만'}
-                                    <br />
-                                    {expiresFormatter.format(
-                                        new Date(share.active.expiresAt),
-                                    )}
-                                    까지
-                                </p>
-                            )}
-                            <PlannerButton
-                                ref={copyButton}
-                                block
-                                type="button"
-                                size="sm"
-                                tone="info"
-                                variant="solid"
-                                className="min-h-11"
-                                disabled={!share.resolved || !!share.pending}
-                                loading={share.pending === 'copy'}
-                                icon={
-                                    copied ? (
-                                        <HiOutlineCheck aria-hidden="true" />
-                                    ) : (
-                                        <HiOutlineClipboardDocument aria-hidden="true" />
-                                    )
-                                }
-                                onClick={() => void share.run('copy')}
-                            >
-                                {copied
-                                    ? '복사 완료'
-                                    : replacing
-                                      ? '새 링크로 교체하고 복사'
-                                      : '링크 복사'}
-                            </PlannerButton>
-                            {(share.reusableLink || share.active) && (
-                                <div className="flex flex-wrap items-center justify-between gap-x-2">
-                                    {share.reusableLink && (
-                                        <a
-                                            href={share.reusableLink}
-                                            target="_blank"
-                                            rel="noreferrer"
-                                            className="inline-flex min-h-11 items-center gap-1 font-semibold text-sky-700 underline dark:text-sky-300"
-                                        >
-                                            받는 화면 보기{' '}
-                                            <HiOutlineArrowTopRightOnSquare aria-hidden="true" />
-                                        </a>
-                                    )}
-                                    {share.active && (
-                                        <PlannerButton
-                                            type="button"
-                                            size="sm"
-                                            tone="danger"
-                                            variant="plain"
-                                            className="min-h-11"
-                                            disabled={!!share.pending}
-                                            loading={share.pending === 'revoke'}
-                                            onClick={() => {
-                                                copyButton.current?.focus()
-                                                void share.run('revoke')
-                                            }}
-                                        >
-                                            공유 중지
-                                        </PlannerButton>
-                                    )}
-                                </div>
-                            )}
-                            <p className="text-sm empty:hidden" role="status">
-                                {!share.resolved &&
-                                    !share.error &&
-                                    '공유 상태를 확인하고 있어요.'}
-                                {copied && '공유 링크를 복사했어요.'}
-                                {share.notice === 'manual' &&
-                                    share.reusableLink &&
-                                    '아래 주소를 선택해 직접 복사해 주세요.'}
-                                {share.notice === 'revoked' &&
-                                    '공유를 중지했어요.'}
-                            </p>
+                        )}
+                        <p className="text-sm empty:hidden" role="status">
+                            {!share.resolved &&
+                                !share.error &&
+                                '공유 상태를 확인하고 있어요.'}
+                            {copied && '공유 링크를 복사했어요.'}
                             {share.notice === 'manual' &&
-                                share.reusableLink && (
-                                    <Input
-                                        readOnly
-                                        size="sm"
-                                        aria-label="공유 링크 주소"
-                                        value={share.reusableLink}
-                                        onFocus={(event) =>
-                                            event.currentTarget.select()
-                                        }
-                                    />
-                                )}
-                            {share.error && (
-                                <div className="space-y-2">
-                                    <div role="alert">
-                                        <Alert type="danger" duration={0}>
-                                            {share.error}
-                                        </Alert>
-                                    </div>
-                                    {!share.resolved && (
-                                        <PlannerButton
-                                            type="button"
-                                            size="sm"
-                                            onClick={share.retry}
-                                        >
-                                            다시 확인
-                                        </PlannerButton>
-                                    )}
+                                share.reusableLink &&
+                                '아래 주소를 선택해 직접 복사해 주세요.'}
+                            {share.notice === 'revoked' && '공유를 중지했어요.'}
+                        </p>
+                        {share.notice === 'manual' && share.reusableLink && (
+                            <Input
+                                readOnly
+                                size="sm"
+                                aria-label="공유 링크 주소"
+                                value={share.reusableLink}
+                                onFocus={(event) =>
+                                    event.currentTarget.select()
+                                }
+                            />
+                        )}
+                        {share.error && (
+                            <div className="space-y-2">
+                                <div role="alert">
+                                    <Alert type="danger" duration={0}>
+                                        {share.error}
+                                    </Alert>
                                 </div>
-                            )}
-                        </div>
-                    </Card>
+                                {!share.resolved && (
+                                    <PlannerButton
+                                        type="button"
+                                        size="sm"
+                                        onClick={share.retry}
+                                    >
+                                        다시 확인
+                                    </PlannerButton>
+                                )}
+                            </div>
+                        )}
+                    </div>
                 </section>
-                <div className="min-w-0 md:col-start-1 md:row-start-1">
+                <aside className="min-w-0">
                     <SharedScheduleView
                         heading="공유 미리보기"
                         planDate={planDate}
                         serverNow={serverNow}
                         items={preview}
                     />
-                </div>
+                </aside>
             </div>
+            <PlannerDialogActions>
+                <PlannerButton
+                    type="button"
+                    disabled={!!share.pending}
+                    onClick={close}
+                >
+                    취소
+                </PlannerButton>
+                <PlannerButton
+                    ref={copyButton}
+                    type="button"
+                    tone="accent"
+                    variant="solid"
+                    className="!px-1.5 !py-1 !leading-tight break-keep whitespace-normal"
+                    disabled={!share.resolved || !!share.pending}
+                    loading={share.pending === 'copy'}
+                    icon={
+                        copied ? (
+                            <HiOutlineCheck aria-hidden="true" />
+                        ) : (
+                            <HiOutlineClipboardDocument aria-hidden="true" />
+                        )
+                    }
+                    onClick={() => void share.run('copy')}
+                >
+                    {copied
+                        ? '복사 완료'
+                        : replacing
+                          ? '새 링크로 교체하고 복사'
+                          : '링크 복사'}
+                </PlannerButton>
+            </PlannerDialogActions>
         </PlannerDialog>
     )
 }

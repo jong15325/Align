@@ -115,7 +115,8 @@ class TaskControllerTest {
     @Test
     void createCanSaveATimedTaskAcrossMidnightWithItsTags() throws Exception {
         stubTaskCreation();
-        when(tags.findTaskTags(MEMBER_ID, List.of(9L))).thenReturn(Map.of(9L, List.of(new TagResponse("17", "업무", 1L))));
+        when(tags.findTaskTags(MEMBER_ID, List.of(9L)))
+            .thenReturn(Map.of(9L, List.of(new TagResponse("17", "업무", "blue", 1L))));
 
         mvc.perform(post("/api/tasks").contentType(APPLICATION_JSON).content("""
                 {"title":"당직 정리","planDate":"2026-12-31","startsAt":"2026-12-31T23:30",
@@ -126,7 +127,8 @@ class TaskControllerTest {
             .andExpect(jsonPath("$.planDate").value("2026-12-31"))
             .andExpect(jsonPath("$.startsAt").value("2026-12-31T23:30"))
             .andExpect(jsonPath("$.endsAt").value("2027-01-01T01:30"))
-            .andExpect(jsonPath("$.tags[0].id").value("17"));
+            .andExpect(jsonPath("$.tags[0].id").value("17"))
+            .andExpect(jsonPath("$.tags[0].color").value("blue"));
 
         var order = inOrder(repository, tags);
         order.verify(repository).saveAndFlush(any(Task.class));
@@ -281,7 +283,8 @@ class TaskControllerTest {
         when(links.findVisibleParents(MEMBER_ID, List.of(9L))).thenReturn(Map.of(9L, List.of(earlier, later)));
         when(clock.instant()).thenReturn(Instant.parse("2026-12-30T20:00:00Z"));
         when(tags.replaceTaskTags(MEMBER_ID, 9L, List.of(17L))).thenReturn(true);
-        when(tags.findTaskTags(MEMBER_ID, List.of(9L))).thenReturn(Map.of(9L, List.of(new TagResponse("17", "업무", 1L))));
+        when(tags.findTaskTags(MEMBER_ID, List.of(9L)))
+            .thenReturn(Map.of(9L, List.of(new TagResponse("17", "업무", "blue", 1L))));
 
         mvc.perform(put("/api/tasks/9/placement").contentType(APPLICATION_JSON).content("""
                 {"placementMode":"LINKED","title":"연결된 할 일","version":2,"tagIds":["17"],
@@ -294,7 +297,8 @@ class TaskControllerTest {
             .andExpect(jsonPath("$.endsAt").value(nullValue()))
             .andExpect(jsonPath("$.displayPlanDate").value("2026-12-31"))
             .andExpect(jsonPath("$.links[1].kind").value("ROUTINE_OCCURRENCE"))
-            .andExpect(jsonPath("$.tags[0].id").value("17"));
+            .andExpect(jsonPath("$.tags[0].id").value("17"))
+            .andExpect(jsonPath("$.tags[0].color").value("blue"));
 
         var order = inOrder(links, routines, schedules, repository);
         order.verify(links).findParentIds(MEMBER_ID, 9L);

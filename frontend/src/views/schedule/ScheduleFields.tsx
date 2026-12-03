@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react'
+import { HiOutlineCalendarDays } from 'react-icons/hi2'
+import { PlannerDialogActions } from '@/components/shared/planner/PlannerDialog'
+import PlannerDatePicker from '@/components/shared/planner/PlannerDatePicker'
+import PlannerTimeField from '@/components/shared/planner/PlannerTimeField'
 import Button from '@/components/shared/planner/PlannerButton'
 import Checkbox from '@/components/ui/Checkbox'
 import { Form, FormItem } from '@/components/ui/Form'
 import Input from '@/components/ui/Input'
-import Radio from '@/components/ui/Radio'
+import Switcher from '@/components/ui/Switcher'
 import TagPicker from '@/views/tags/TagPicker'
 import type {
     NewSchedule,
@@ -15,13 +19,11 @@ import {
     formatScheduleRange,
     isScheduleDate,
     maxScheduleDate,
-    minScheduleDate,
     scheduleTime,
     shiftDate,
 } from './scheduleTime'
 
 type TextField = 'title' | 'planDate' | 'startsAt' | 'endsAt'
-type TimeField = 'startsAt' | 'endsAt'
 type FieldError = { field: TextField; message: string }
 type DateOffset = 0 | 1
 
@@ -50,6 +52,7 @@ type Props = {
     planDate: string
     entry?: ScheduledItem
     moveOnly?: boolean
+    actionsVisible?: boolean
     saving: boolean
     saveBlocked: boolean
     feedback: ReactNode
@@ -182,138 +185,166 @@ const ScheduleFields = (props: Props) => {
         }
     }
 
+    const formId = idPrefix + '-fields'
+    const update = (change: Partial<typeof draft>) => {
+        setDraft((current) => ({ ...current, ...change }))
+        setFieldError(undefined)
+    }
+
     const inputProps = (field: TextField) => ({
         id: fieldId(field),
         name: field,
         value: draft[field],
         disabled: saving,
+        invalid: fieldError?.field === field,
         'aria-invalid': fieldError?.field === field || undefined,
         'aria-describedby': fieldError?.field === field ? errorId : undefined,
-        onChange: ({
-            currentTarget,
-        }: FormEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-            setDraft((current) => ({
-                ...current,
-                [field]: currentTarget.value,
-            }))
-            if (fieldError?.field === field) setFieldError(undefined)
-        },
     })
 
-    const fieldProps = (field: TextField) => ({
-        htmlFor: fieldId(field),
-        invalid: fieldError?.field === field,
-        errorMessage:
-            fieldError?.field === field ? fieldError.message : undefined,
-    })
-
-    const renderTimeField = (
-        field: TimeField,
-        label: string,
-        dayField: 'startDay' | 'endDay',
-    ) => (
-        <FormItem label={label} {...fieldProps(field)} className="min-w-0">
-            <fieldset className="min-w-0">
-                <legend className="sr-only">{label} 날짜</legend>
-                <Radio.Group
-                    className="mb-2 flex flex-wrap gap-y-1"
-                    name={dayField}
-                    value={draft[dayField]}
-                    disabled={saving}
-                    onChange={(day: DateOffset) => {
-                        setDraft((current) => ({ ...current, [dayField]: day }))
-                        setFieldError(undefined)
-                    }}
-                >
-                    <Radio value={0}>당일</Radio>
-                    <Radio value={1}>다음 날</Radio>
-                </Radio.Group>
-            </fieldset>
-            <Input
-                {...inputProps(field)}
-                required
-                className="min-w-0"
-                type="time"
-            />
-        </FormItem>
-    )
+    const renderError = (field: TextField) =>
+        fieldError?.field === field && (
+            <p id={errorId} className="mt-1 text-error" role="alert">
+                {fieldError.message}
+            </p>
+        )
 
     return (
-        <Form noValidate aria-busy={saving} onSubmit={handleSubmit}>
+        <Form
+            noValidate
+            id={formId}
+            containerClassName="planner-stack"
+            aria-busy={saving}
+            onSubmit={handleSubmit}
+        >
             {moveOnly && entry ? (
-                <div className="mb-4 [overflow-wrap:anywhere]">
+                <div className="[overflow-wrap:anywhere]">
                     <p className="font-semibold">{entry.title}</p>
                     <p>
                         {entry.planDate} 계획 · {formatScheduleRange(entry)}
                     </p>
                 </div>
             ) : (
-                <FormItem label="제목" {...fieldProps('title')}>
-                    <Input {...inputProps('title')} required maxLength={200} />
+                <FormItem
+                    label="제목"
+                    htmlFor={fieldId('title')}
+                    className="!mb-0"
+                >
+                    <Input
+                        {...inputProps('title')}
+                        required
+                        maxLength={200}
+                        onChange={(event) =>
+                            update({ title: event.currentTarget.value })
+                        }
+                    />
+                    {renderError('title')}
                 </FormItem>
             )}
-            <FormItem
-                label={moveOnly ? '이동할 계획 날짜' : '계획 날짜'}
-                {...fieldProps('planDate')}
-            >
-                <Input
-                    {...inputProps('planDate')}
-                    required
-                    type="date"
-                    min={minScheduleDate}
-                    max={maxScheduleDate}
-                />
-            </FormItem>
-            {props.allowUntimed && (
-                <Checkbox
-                    name="includeTime"
-                    className="mb-3 min-h-10"
-                    checked={draft.includeTime}
-                    disabled={saving}
-                    onChange={(includeTime) => {
-                        setDraft((current) => ({ ...current, includeTime }))
-                        setFieldError(undefined)
-                    }}
+            <section className="planner-section">
+                <h3>
+                    <span className="planner-marker">
+                        <HiOutlineCalendarDays aria-hidden="true" />
+                    </span>
+                    시간표 배치
+                </h3>
+                <FormItem
+                    label={moveOnly ? '이동할 계획 날짜' : '계획 날짜'}
+                    htmlFor={fieldId('planDate')}
+                    className="!mb-0 min-w-0"
                 >
-                    시간 정하기
-                </Checkbox>
-            )}
-            {!moveOnly && (!props.allowUntimed || draft.includeTime) && (
-                <>
-                    {renderTimeField('startsAt', '시작 시각', 'startDay')}
+                    <PlannerDatePicker
+                        {...inputProps('planDate')}
+                        onChange={(planDate) => update({ planDate })}
+                    />
+                    {renderError('planDate')}
+                </FormItem>
+                {props.allowUntimed && (
                     <Checkbox
-                        name="includeEnd"
-                        className="mb-3 min-h-10"
-                        checked={draft.includeEnd}
+                        name="includeTime"
+                        className="min-h-10"
+                        checked={draft.includeTime}
                         disabled={saving}
-                        onChange={(includeEnd) => {
-                            setDraft((current) => ({ ...current, includeEnd }))
-                            setFieldError(undefined)
-                        }}
+                        onChange={(_, event) =>
+                            update({ includeTime: event.currentTarget.checked })
+                        }
                     >
-                        종료 시각 지정 (선택)
+                        시간 정하기
                     </Checkbox>
-                    {draft.includeEnd &&
-                        renderTimeField('endsAt', '종료 시각', 'endDay')}
-                    <Checkbox
-                        name="autoStart"
-                        className="flex min-h-10"
-                        checked={draft.autoStart}
-                        disabled={saving}
-                        onChange={(autoStart) => {
-                            setDraft((current) => ({ ...current, autoStart }))
-                            setReselectAutoStart(autoStart)
-                        }}
-                    >
-                        시작 시각에 자동으로 시작
-                    </Checkbox>
-                </>
-            )}
+                )}
+                {!moveOnly && (!props.allowUntimed || draft.includeTime) && (
+                    <>
+                        <div
+                            className="planner-time-grid"
+                            data-has-end={draft.includeEnd}
+                        >
+                            <PlannerTimeField
+                                {...inputProps('startsAt')}
+                                label="시작 시각"
+                                day={draft.startDay}
+                                errorId={errorId}
+                                disableNextDay={
+                                    draft.planDate === maxScheduleDate
+                                }
+                                onChange={(startsAt) => update({ startsAt })}
+                                onDayChange={(startDay) => update({ startDay })}
+                            />
+                            <PlannerTimeField
+                                {...inputProps('endsAt')}
+                                label="종료 시각"
+                                day={draft.endDay}
+                                errorId={errorId}
+                                enabled={draft.includeEnd}
+                                disableNextDay={
+                                    draft.planDate === maxScheduleDate
+                                }
+                                heading={
+                                    <Checkbox
+                                        name="includeEnd"
+                                        className="planner-end-toggle"
+                                        checked={draft.includeEnd}
+                                        disabled={saving}
+                                        onChange={(_, event) =>
+                                            update({
+                                                includeEnd:
+                                                    event.currentTarget.checked,
+                                            })
+                                        }
+                                    >
+                                        종료 시각 지정
+                                    </Checkbox>
+                                }
+                                onChange={(endsAt) => update({ endsAt })}
+                                onDayChange={(endDay) => update({ endDay })}
+                            />
+                        </div>
+                        {renderError('startsAt')}
+                        {renderError('endsAt')}
+                        <div className="planner-switch">
+                            <span>시작 시각에 자동으로 시작</span>
+                            <Switcher
+                                name="autoStart"
+                                aria-label="시작 시각에 자동으로 시작"
+                                checked={draft.autoStart}
+                                disabled={saving}
+                                onChange={(_, event) => {
+                                    const autoStart =
+                                        event.currentTarget.checked
+                                    setDraft((current) => ({
+                                        ...current,
+                                        autoStart,
+                                    }))
+                                    setReselectAutoStart(autoStart)
+                                }}
+                            />
+                        </div>
+                    </>
+                )}
+            </section>
             {!moveOnly && (
                 <FormItem
                     label="태그"
                     htmlFor={`${idPrefix}-tags`}
-                    className="min-w-0"
+                    className="!mb-0 min-w-0"
                 >
                     <TagPicker
                         inputId={`${idPrefix}-tags`}
@@ -346,11 +377,8 @@ const ScheduleFields = (props: Props) => {
                     )}
                 </FormItem>
             )}
-            <span id={errorId} className="sr-only" aria-live="polite">
-                {fieldError?.message}
-            </span>
             {feedback}
-            <div className="planner-dialog-actions">
+            <PlannerDialogActions visible={props.actionsVisible}>
                 <Button
                     id={closeId}
                     type="button"
@@ -361,6 +389,7 @@ const ScheduleFields = (props: Props) => {
                 </Button>
                 <Button
                     type="submit"
+                    form={formId}
                     variant="solid"
                     tone={moveOnly ? 'info' : 'accent'}
                     loading={saving}
@@ -369,7 +398,7 @@ const ScheduleFields = (props: Props) => {
                 >
                     {moveOnly ? '이동' : '저장'}
                 </Button>
-            </div>
+            </PlannerDialogActions>
         </Form>
     )
 }

@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import Alert from '@/components/ui/Alert'
 import Button from '@/components/shared/planner/PlannerButton'
-import PlannerDialog from '@/components/shared/planner/PlannerDialog'
+import PlannerDialog, {
+    PlannerDialogActions,
+} from '@/components/shared/planner/PlannerDialog'
 import { Form } from '@/components/ui/Form'
 import Radio from '@/components/ui/Radio'
 import Skeleton from '@/components/ui/Skeleton'
@@ -281,6 +283,7 @@ const OccurrenceDialog = ({
     return (
         <PlannerDialog
             isOpen
+            width={scope === 'forward' && ruleDraft ? 850 : undefined}
             aria={{ labelledby: headingId, modal: true }}
             closable={false}
             closeTimeoutMS={0}
@@ -316,7 +319,7 @@ const OccurrenceDialog = ({
                             />
                         </div>
                     )}
-                    <div className="planner-dialog-actions">
+                    <PlannerDialogActions>
                         {closeButton}
                         {detailError && conflict?.state !== 'missing' && (
                             <Button
@@ -329,7 +332,7 @@ const OccurrenceDialog = ({
                                 다시 불러오기
                             </Button>
                         )}
-                    </div>
+                    </PlannerDialogActions>
                 </>
             ) : (
                 <>
@@ -363,6 +366,7 @@ const OccurrenceDialog = ({
                         )}
                         <ScheduleFields
                             allowUntimed
+                            actionsVisible={scope === 'once'}
                             idPrefix="occurrence-form"
                             entry={latest}
                             planDate={latest.planDate}
@@ -380,6 +384,7 @@ const OccurrenceDialog = ({
                     {scope === 'forward' && (
                         <Form
                             noValidate
+                            id="occurrence-rule-form"
                             aria-busy={saving}
                             onSubmit={submitRule}
                         >
@@ -448,13 +453,14 @@ const OccurrenceDialog = ({
                                 </div>
                             )}
                             <div className="mt-3">{notice}</div>
-                            <div className="planner-dialog-actions">
+                            <PlannerDialogActions>
                                 {closeButton}
                                 {!past &&
                                     routine?.status !== 'ENDED' &&
                                     ruleDraft && (
                                         <Button
                                             type="submit"
+                                            form="occurrence-rule-form"
                                             variant="solid"
                                             tone="accent"
                                             loading={saving}
@@ -463,7 +469,7 @@ const OccurrenceDialog = ({
                                             저장
                                         </Button>
                                     )}
-                            </div>
+                            </PlannerDialogActions>
                         </Form>
                     )}
                 </>

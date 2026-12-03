@@ -2,10 +2,13 @@ import { useCallback, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import useSWR, { useSWRConfig } from 'swr'
+import { HiOutlinePencilSquare, HiOutlineXMark } from 'react-icons/hi2'
 import PageAddButton from '@/components/shared/planner/PageAddButton'
 import PlannerBadge from '@/components/shared/planner/PlannerBadge'
 import PlannerButton from '@/components/shared/planner/PlannerButton'
-import PlannerDialog from '@/components/shared/planner/PlannerDialog'
+import PlannerDialog, {
+    PlannerDialogActions,
+} from '@/components/shared/planner/PlannerDialog'
 import Alert from '@/components/ui/Alert'
 import Card from '@/components/ui/Card'
 import Checkbox from '@/components/ui/Checkbox'
@@ -38,6 +41,7 @@ const pageHeading = 'tasks-heading'
 const listHeading = 'tasks-list-heading'
 const undatedHeading = 'tasks-undated'
 const datedHeading = 'tasks-dated'
+const quickFormId = 'task-quick-form'
 const quickErrorId = 'task-quick-error'
 const quickTriggerId = 'task-quick-add'
 const detailId = (taskId: string) => 'task-open-' + taskId
@@ -420,16 +424,31 @@ const Tasks = () => {
         setQuickOpen(false)
     }
 
+    const quickSubmit = (
+        <PlannerButton
+            type="submit"
+            form={quickFormId}
+            variant="solid"
+            tone="accent"
+            className="shrink-0"
+            loading={adding}
+            aria-disabled={adding}
+        >
+            추가
+        </PlannerButton>
+    )
+
     const quickForm = (
         <form
             noValidate
+            id={quickFormId}
             aria-busy={adding}
             onSubmit={(event) => void add(event)}
         >
             <div
                 className={
                     quickOpen
-                        ? 'flex flex-wrap justify-end gap-2'
+                        ? 'planner-stack'
                         : 'flex min-w-0 items-center gap-2'
                 }
             >
@@ -437,7 +456,7 @@ const Tasks = () => {
                     ref={quickInput}
                     required
                     value={title}
-                    className={quickOpen ? 'mb-2 w-full' : 'min-w-0 flex-1'}
+                    className={quickOpen ? 'w-full' : 'min-w-0 flex-1'}
                     aria-label="새 할 일 제목"
                     aria-invalid={Boolean(quickError) || undefined}
                     aria-describedby={quickError ? quickErrorId : undefined}
@@ -464,25 +483,20 @@ const Tasks = () => {
                         setQuickError('')
                     }}
                 />
-                {quickOpen && (
-                    <PlannerButton
-                        type="button"
-                        disabled={adding}
-                        onClick={closeQuickAdd}
-                    >
-                        취소
-                    </PlannerButton>
+                {quickOpen ? (
+                    <PlannerDialogActions>
+                        <PlannerButton
+                            type="button"
+                            disabled={adding}
+                            onClick={closeQuickAdd}
+                        >
+                            취소
+                        </PlannerButton>
+                        {quickSubmit}
+                    </PlannerDialogActions>
+                ) : (
+                    quickSubmit
                 )}
-                <PlannerButton
-                    type="submit"
-                    variant="solid"
-                    tone="accent"
-                    className="shrink-0"
-                    loading={adding}
-                    aria-disabled={adding}
-                >
-                    추가
-                </PlannerButton>
             </div>
             {quickError && (
                 <p id={quickErrorId} role="alert" className="mt-2 text-error">
@@ -533,12 +547,24 @@ const Tasks = () => {
                         })
                     }}
                 >
-                    <h2
-                        id="task-quick-heading"
-                        className="planner-dialog-title"
-                    >
-                        할 일 추가
-                    </h2>
+                    <div className="planner-dialog-title flex items-center gap-2 [&_h2]:text-xl">
+                        <span className="planner-marker">
+                            <HiOutlinePencilSquare aria-hidden="true" />
+                        </span>
+                        <h2 id="task-quick-heading" className="min-w-0 flex-1">
+                            할 일 추가
+                        </h2>
+                        <PlannerButton
+                            type="button"
+                            variant="plain"
+                            size="sm"
+                            className="size-11 shrink-0"
+                            aria-label="팝업 닫기"
+                            icon={<HiOutlineXMark aria-hidden="true" />}
+                            disabled={adding}
+                            onClick={closeQuickAdd}
+                        />
+                    </div>
                     {quickForm}
                 </PlannerDialog>
             ) : (

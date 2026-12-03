@@ -1,7 +1,14 @@
 import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import {
+    HiOutlineCheck,
+    HiOutlinePencilSquare,
+    HiOutlineXMark,
+} from 'react-icons/hi2'
 import PlannerButton from '@/components/shared/planner/PlannerButton'
-import PlannerDialog from '@/components/shared/planner/PlannerDialog'
+import PlannerDialog, {
+    PlannerDialogActions,
+} from '@/components/shared/planner/PlannerDialog'
 import Alert from '@/components/ui/Alert'
 import { Form, FormItem } from '@/components/ui/Form'
 import Input from '@/components/ui/Input'
@@ -28,6 +35,7 @@ type Field = 'title' | TaskTimeField
 
 const idPrefix = 'gap-task'
 const fieldId = (field: Field) => idPrefix + '-' + field
+const formId = idPrefix + '-form'
 const headingId = idPrefix + '-heading'
 const contextId = idPrefix + '-context'
 const errorId = idPrefix + '-field-error'
@@ -120,9 +128,24 @@ const GapTaskDialog = ({
             onAfterOpen={() => titleInput.current?.focus()}
             onAfterClose={onAfterClose}
         >
-            <h2 id={headingId} className="planner-dialog-title">
-                할 일 추가
-            </h2>
+            <div className="planner-dialog-title flex items-center gap-2 [&_h2]:text-xl">
+                <span className="planner-marker">
+                    <HiOutlinePencilSquare aria-hidden="true" />
+                </span>
+                <h2 id={headingId} className="min-w-0 flex-1">
+                    할 일 추가
+                </h2>
+                <PlannerButton
+                    type="button"
+                    variant="plain"
+                    size="sm"
+                    className="size-11 shrink-0"
+                    aria-label="팝업 닫기"
+                    icon={<HiOutlineXMark aria-hidden="true" />}
+                    disabled={saving}
+                    onClick={close}
+                />
+            </div>
             <p id={contextId} className="mb-4 text-sm">
                 {validPlanDate
                     ? `${formatPlanDate(planDate)} 계획 · 선택한 시각 ${formatScheduleTime(startsAt, planDate)}`
@@ -130,7 +153,8 @@ const GapTaskDialog = ({
             </p>
             <Form
                 noValidate
-                className="flex min-w-0 flex-col gap-4"
+                id={formId}
+                containerClassName="planner-stack"
                 aria-busy={saving}
                 onSubmit={(event) => void save(event)}
             >
@@ -185,7 +209,7 @@ const GapTaskDialog = ({
                         </Alert>
                     </div>
                 )}
-                <div className="planner-dialog-actions">
+                <PlannerDialogActions>
                     <PlannerButton
                         type="button"
                         disabled={saving}
@@ -195,6 +219,8 @@ const GapTaskDialog = ({
                     </PlannerButton>
                     <PlannerButton
                         type="submit"
+                        form={formId}
+                        icon={<HiOutlineCheck aria-hidden="true" />}
                         variant="solid"
                         tone="accent"
                         loading={saving}
@@ -202,7 +228,7 @@ const GapTaskDialog = ({
                     >
                         추가
                     </PlannerButton>
-                </div>
+                </PlannerDialogActions>
             </Form>
         </PlannerDialog>
     )

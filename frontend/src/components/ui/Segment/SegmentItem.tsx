@@ -100,6 +100,7 @@ const SegmentItem = (props: SegmentItemProps) => {
     ) : (
         <button
             ref={ref}
+            disabled={disabled}
             className={classNames(
                 'segment-item',
                 getSegmentSize(),
