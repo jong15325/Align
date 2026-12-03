@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
+import { useRef } from 'react'
 import cn from '../utils/classNames'
 import ReactSelect from 'react-select'
 import CreatableSelect from 'react-select/creatable'
@@ -19,7 +20,7 @@ import type {
 } from 'react-select'
 import type { AsyncProps } from 'react-select/async'
 import type { CreatableProps } from 'react-select/creatable'
-import type { Ref, JSX } from 'react'
+import type { JSX } from 'react'
 
 const DefaultDropdownIndicator = () => {
     return (
@@ -31,7 +32,6 @@ const DefaultDropdownIndicator = () => {
 
 interface DefaultClearIndicatorProps {
     innerProps: JSX.IntrinsicElements['div']
-    ref: Ref<HTMLElement>
 }
 
 const DefaultClearIndicator = ({
@@ -47,13 +47,17 @@ const DefaultClearIndicator = ({
 }
 
 interface DefaultLoadingIndicatorProps {
-    selectProps: { themeColor?: string }
+    selectProps: object
 }
 
 const DefaultLoadingIndicator = ({
     selectProps,
 }: DefaultLoadingIndicatorProps) => {
-    const { themeColor } = selectProps
+    const themeColor =
+        'themeColor' in selectProps &&
+        typeof selectProps.themeColor === 'string'
+            ? selectProps.themeColor
+            : undefined
     return (
         <Spinner className={`select-loading-indicatior text-${themeColor}`} />
     )
@@ -90,6 +94,9 @@ function Select<
         invalid,
         ...rest
     } = props
+
+    const selectProps: typeof rest = { ...field, ...rest }
+    const menuOpen = useRef(selectProps.defaultMenuIsOpen ?? false)
 
     const { controlSize } = useConfig()
     const formControlSize = useForm()?.size
@@ -206,8 +213,25 @@ function Select<
                 ClearIndicator: DefaultClearIndicator,
                 ...components,
             }}
-            {...field}
-            {...rest}
+            {...selectProps}
+            onMenuOpen={() => {
+                menuOpen.current = true
+                selectProps.onMenuOpen?.()
+            }}
+            onMenuClose={() => {
+                menuOpen.current = false
+                selectProps.onMenuClose?.()
+            }}
+            onKeyDown={(event) => {
+                selectProps.onKeyDown?.(event)
+                if (
+                    event.key === 'Escape' &&
+                    (selectProps.menuIsOpen ?? menuOpen.current)
+                ) {
+                    // Let the select handle Escape before an enclosing dialog.
+                    event.stopPropagation()
+                }
+            }}
         />
     )
 }

@@ -21,6 +21,7 @@ import type {
     ScheduledItem,
     TimedDayItem,
 } from '@/services/ScheduleService'
+import { createTask } from '@/services/TaskService'
 import CircularTimetable from './CircularTimetable'
 import ShareScheduleButton from './shares/ShareScheduleButton'
 import RoutineDialog from './routines/RoutineDialog'
@@ -410,6 +411,12 @@ const Home = () => {
                     <ScheduleDialog
                         target={dialog}
                         onAdd={saveSchedule}
+                        onAddTask={async (draft) => {
+                            const saved = await createTask(draft)
+                            await refreshDays().catch(() => undefined)
+                            if (saved.planDate && saved.planDate !== date)
+                                navigateToDate(saved.planDate)
+                        }}
                         onEdit={async (entry, draft, reselectAutoStart) => {
                             await edit(entry, draft, reselectAutoStart)
                         }}
