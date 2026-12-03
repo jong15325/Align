@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.align.domain.tag.dto.TagRequests.CreateRequest;
-import com.align.domain.tag.dto.TagRequests.RenameRequest;
+import com.align.domain.tag.dto.TagRequests.UpdateRequest;
 import com.align.domain.tag.dto.TagResponse;
 import com.align.domain.tag.service.TagService;
 import com.align.infra.security.MemberPrincipal;
@@ -44,14 +44,15 @@ public class TagController {
     @ResponseStatus(HttpStatus.CREATED)
     public TagResponse create(@AuthenticationPrincipal MemberPrincipal principal,
                               @RequestBody CreateRequest request) {
-        return tags.create(principal.memberId(), text(request.name(), "태그 이름"));
+        return tags.create(principal.memberId(), text(request.name(), "태그 이름"), text(request.color(), "태그 색상"));
     }
 
     @PatchMapping("/{id}")
-    public TagResponse rename(@AuthenticationPrincipal MemberPrincipal principal,
+    public TagResponse update(@AuthenticationPrincipal MemberPrincipal principal,
                               @PathVariable("id") String id,
-                              @Valid @RequestBody RenameRequest request) {
-        return tags.rename(principal.memberId(), TagRequestValues.id(id), text(request.name(), "태그 이름"), request.version());
+                              @Valid @RequestBody UpdateRequest request) {
+        return tags.update(principal.memberId(), TagRequestValues.id(id), text(request.name(), "태그 이름"),
+            text(request.color(), "태그 색상"), request.version());
     }
 
     @DeleteMapping("/{id}")

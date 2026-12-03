@@ -4,12 +4,13 @@ import { SegmentContextProvider } from './context'
 import useControllableState from '../hooks/useControllableState'
 import type { CommonProps, TypeAttributes } from '../@types/common'
 import type { SegmentValue } from './context'
-import type { Ref } from 'react'
+import type { AriaRole, Ref } from 'react'
 
 export interface SegmentProps extends CommonProps {
     defaultValue?: SegmentValue
     onChange?: (segmentValue: SegmentValue) => void
     ref?: Ref<HTMLDivElement>
+    role?: AriaRole
     selectionType?: 'single' | 'multiple'
     size?: TypeAttributes.Size
     value?: SegmentValue

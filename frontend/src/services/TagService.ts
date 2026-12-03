@@ -1,6 +1,7 @@
 import ApiService from './ApiService'
 
-export type Tag = { id: string; name: string; version: number }
+export type TagColor = 'blue' | 'teal' | 'green' | 'orange' | 'pink' | 'purple'
+export type Tag = { id: string; name: string; color: TagColor; version: number }
 
 export const tagsKey = ['/tags'] as const
 const tagRecordFamilies = [
@@ -19,18 +20,22 @@ const tagUrl = (id: string) => '/tags/' + encodeURIComponent(id)
 export const getTags = () =>
     ApiService.fetchDataWithAxios<Tag[]>({ url: '/tags', method: 'get' })
 
-export const createTag = (name: string) =>
-    ApiService.fetchDataWithAxios<Tag, Pick<Tag, 'name'>>({
+export const createTag = (name: string, color: TagColor) =>
+    ApiService.fetchDataWithAxios<Tag, Pick<Tag, 'name' | 'color'>>({
         url: '/tags',
         method: 'post',
-        data: { name },
+        data: { name, color },
     })
 
-export const renameTag = ({ id, version }: Tag, name: string) =>
-    ApiService.fetchDataWithAxios<Tag, Pick<Tag, 'name' | 'version'>>({
+export const updateTag = (
+    { id, version }: Tag,
+    name: string,
+    color: TagColor,
+) =>
+    ApiService.fetchDataWithAxios<Tag, Omit<Tag, 'id'>>({
         url: tagUrl(id),
         method: 'patch',
-        data: { name, version },
+        data: { name, color, version },
     })
 
 export const deleteTag = ({ id, version }: Tag) =>

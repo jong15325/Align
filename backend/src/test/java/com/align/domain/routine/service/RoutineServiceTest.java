@@ -119,7 +119,7 @@ class RoutineServiceTest {
         });
         when(events.findOccurrencesForUpdateFrom(MEMBER_ID, 1L, MONDAY)).thenReturn(
             List.of(basic, moved, running, completed, skipped, overridden));
-        TagResponse inherited = new TagResponse("7", "업무", 0);
+        TagResponse inherited = new TagResponse("7", "업무", "blue", 0);
         when(tags.findRoutineRuleTags(MEMBER_ID, List.of(12L))).thenReturn(Map.of(12L, List.of(inherited)));
         advanceVersionWhenForced(routine);
 
@@ -155,8 +155,8 @@ class RoutineServiceTest {
         Routine routine = routine(MONDAY);
         RoutineRule current = rule(11L, MONDAY, MON.mask());
         RoutineRule upcoming = rule(12L, TUESDAY, TUE.mask());
-        TagResponse reading = new TagResponse("7", "독서", 0);
-        TagResponse exercise = new TagResponse("8", "운동", 0);
+        TagResponse reading = new TagResponse("7", "독서", "pink", 0);
+        TagResponse exercise = new TagResponse("8", "운동", "green", 0);
         when(routines.findByMemberIdAndDeletedAtUtcIsNullOrderByIdAsc(MEMBER_ID)).thenReturn(List.of(routine));
         when(rules.findCurrentRules(MEMBER_ID)).thenReturn(List.of(upcoming, current));
         when(tags.findRoutineRuleTags(MEMBER_ID, List.of(12L, 11L))).thenReturn(Map.of(11L, List.of(reading), 12L, List.of(exercise)));
@@ -196,7 +196,7 @@ class RoutineServiceTest {
         routine.endBefore(MONDAY);
         routine.delete(MONDAY.minusDays(1).atTime(15, 0));
         RoutineRule initial = rule(11L, historicalMonday, MON.mask());
-        TagResponse reading = new TagResponse("7", "독서", 0);
+        TagResponse reading = new TagResponse("7", "독서", "pink", 0);
         when(routines.findByMemberIdAndId(MEMBER_ID, 1L)).thenReturn(Optional.of(routine));
         when(rules.findByMemberIdAndRoutineIdAndSupersededAtUtcIsNullOrderByEffectiveFromDescIdDesc(MEMBER_ID, 1L)).thenReturn(List.of(initial));
         when(tags.findRoutineRuleTags(MEMBER_ID, List.of(11L))).thenReturn(Map.of(11L, List.of(reading)));

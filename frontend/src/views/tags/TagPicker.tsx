@@ -3,6 +3,7 @@ import useSWR from 'swr'
 import PlannerButton from '@/components/shared/planner/PlannerButton'
 import Select from '@/components/ui/Select'
 import { getTags, tagsKey } from '@/services/TagService'
+import TagBadge from './TagBadge'
 
 type Props = {
     value: string[]
@@ -14,35 +15,42 @@ type Props = {
 const TagPicker = ({ value, onChange, disabled, inputId }: Props) => {
     const generatedId = useId()
     const { data, error, isLoading, mutate } = useSWR(tagsKey, getTags)
-    const options = (data ?? []).map(({ id, name }) => ({
-        value: id,
-        label: name,
+    const options = (data ?? []).map((tag) => ({
+        value: tag.id,
+        label: tag.name,
+        tag,
     }))
     const selected = value.map((id) => {
         const option = options.find((item) => item.value === id)
-        return option ?? { value: id, label: data ? '삭제된 태그' : '태그' }
+        return (
+            option ?? {
+                value: id,
+                label: data ? '삭제된 태그' : '태그',
+                tag: undefined,
+            }
+        )
     })
 
     return (
         <div className="min-w-0">
             <Select
                 isMulti
+                className="planner-tag-select"
                 inputId={inputId ?? generatedId}
                 aria-label={inputId ? undefined : '태그'}
                 isDisabled={disabled || !data}
                 isLoading={isLoading}
                 options={options}
                 classNames={{
-                    multiValue: () => 'select-multi-value max-w-full min-w-0',
-                    multiValueLabel: () => 'select-multi-value-label min-w-0',
+                    multiValue: () =>
+                        'flex items-center gap-0.5 m-0.5 pr-1 max-w-full min-w-0',
+                    multiValueLabel: () => 'min-w-0',
                     multiValueRemove: () =>
                         'select-multi-value-remove shrink-0',
                 }}
-                formatOptionLabel={(option) => (
-                    <span className="min-w-0 [overflow-wrap:anywhere]">
-                        {option.label}
-                    </span>
-                )}
+                formatOptionLabel={(option) =>
+                    option.tag ? <TagBadge tag={option.tag} /> : option.label
+                }
                 value={selected}
                 placeholder="태그 선택"
                 noOptionsMessage={() => '선택할 태그가 없습니다.'}

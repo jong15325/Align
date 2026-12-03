@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
+import {
+    HiOutlinePencilSquare,
+    HiOutlineTrash,
+    HiOutlineXMark,
+} from 'react-icons/hi2'
 import PlannerButton from '@/components/shared/planner/PlannerButton'
-import PlannerDialog from '@/components/shared/planner/PlannerDialog'
+import PlannerDialog, {
+    PlannerDialogActions,
+} from '@/components/shared/planner/PlannerDialog'
 import Alert from '@/components/ui/Alert'
 import Skeleton from '@/components/ui/Skeleton'
 import {
@@ -311,6 +318,7 @@ const TaskDetailDialog = ({
     return (
         <PlannerDialog
             isOpen
+            width={deleting ? 520 : 850}
             aria={{ labelledby: taskDetailHeadingId, modal: true }}
             closable={false}
             closeTimeoutMS={0}
@@ -324,19 +332,39 @@ const TaskDetailDialog = ({
             }}
             onAfterClose={onAfterClose}
         >
-            <h2
-                ref={heading}
-                id={taskDetailHeadingId}
-                tabIndex={-1}
-                className="planner-dialog-title"
-            >
-                {deleting ? '할 일 삭제' : '할 일 상세'}
-            </h2>
+            <div className="planner-dialog-title flex items-center gap-2 [&_h2]:text-xl">
+                <span className="planner-marker">
+                    {deleting ? (
+                        <HiOutlineTrash aria-hidden="true" />
+                    ) : (
+                        <HiOutlinePencilSquare aria-hidden="true" />
+                    )}
+                </span>
+                <h2
+                    ref={heading}
+                    id={taskDetailHeadingId}
+                    tabIndex={-1}
+                    className="min-w-0 flex-1"
+                >
+                    {deleting ? '할 일 삭제' : '할 일 상세'}
+                </h2>
+                <PlannerButton
+                    type="button"
+                    variant="plain"
+                    size="sm"
+                    className="size-11 shrink-0"
+                    aria-label="팝업 닫기"
+                    icon={<HiOutlineXMark aria-hidden="true" />}
+                    disabled={saving}
+                    onClick={close}
+                />
+            </div>
             {task ? (
                 <>
                     <div hidden={deleting}>
                         <TaskDetailFields
                             task={task}
+                            visible={!deleting}
                             saving={saving}
                             blocked={blocked}
                             notice={deleting ? null : notice}
@@ -377,7 +405,7 @@ const TaskDetailDialog = ({
                                 </ul>
                             )}
                             {notice}
-                            <div className="planner-dialog-actions">
+                            <PlannerDialogActions>
                                 <PlannerButton
                                     ref={deleteCancel}
                                     type="button"
@@ -396,7 +424,7 @@ const TaskDetailDialog = ({
                                 >
                                     할 일 삭제
                                 </PlannerButton>
-                            </div>
+                            </PlannerDialogActions>
                         </div>
                     )}
                 </>
@@ -415,7 +443,7 @@ const TaskDetailDialog = ({
                             />
                         </div>
                     )}
-                    <div className="planner-dialog-actions">
+                    <PlannerDialogActions>
                         {error && conflict !== 'missing' && (
                             <PlannerButton
                                 type="button"
@@ -431,7 +459,7 @@ const TaskDetailDialog = ({
                         <PlannerButton type="button" onClick={close}>
                             닫기
                         </PlannerButton>
-                    </div>
+                    </PlannerDialogActions>
                 </div>
             )}
         </PlannerDialog>

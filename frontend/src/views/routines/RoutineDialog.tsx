@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode, Ref } from 'react'
 import PlannerButton from '@/components/shared/planner/PlannerButton'
-import PlannerDialog from '@/components/shared/planner/PlannerDialog'
+import PlannerDialog, {
+    PlannerDialogActions,
+} from '@/components/shared/planner/PlannerDialog'
 import Alert from '@/components/ui/Alert'
 import { Form, FormItem } from '@/components/ui/Form'
-import Input from '@/components/ui/Input'
+import PlannerDatePicker from '@/components/shared/planner/PlannerDatePicker'
 import Skeleton from '@/components/ui/Skeleton'
 import {
     createRoutine,
@@ -310,10 +312,8 @@ const RoutineForm = ({
                 label={dateLabels[action]}
                 htmlFor={dateId}
             >
-                <Input
-                    required
+                <PlannerDatePicker
                     id={dateId}
-                    type="date"
                     className="min-w-0 max-w-full"
                     value={date}
                     min={minDate}
@@ -322,8 +322,8 @@ const RoutineForm = ({
                     invalid={Boolean(dateError)}
                     aria-invalid={Boolean(dateError) || undefined}
                     aria-describedby={dateError ? dateErrorId : undefined}
-                    onChange={(event) => {
-                        setDate(event.currentTarget.value)
+                    onChange={(nextDate) => {
+                        setDate(nextDate)
                         setDateError('')
                         setRuleLookup(undefined)
                     }}
@@ -418,6 +418,7 @@ const RoutineForm = ({
     return (
         <Form
             noValidate
+            id="routine-rule-form"
             containerClassName="space-y-4"
             aria-busy={saving}
             onSubmit={handleSubmit}
@@ -440,7 +441,7 @@ const RoutineForm = ({
                 <RoutineRuleFields
                     value={draft}
                     titleRef={titleRef}
-                    afterTitle={action === 'create' ? dateField : undefined}
+                    startDateField={action === 'create' ? dateField : undefined}
                     disabled={saving || changingRuleDate}
                     error={ruleError}
                     onChange={(next) => {
@@ -453,7 +454,7 @@ const RoutineForm = ({
                 dateField
             )}
             {message}
-            <div className="planner-dialog-actions">
+            <PlannerDialogActions>
                 <PlannerButton
                     type="button"
                     disabled={saving}
@@ -463,6 +464,7 @@ const RoutineForm = ({
                 </PlannerButton>
                 <PlannerButton
                     type="submit"
+                    form="routine-rule-form"
                     variant="solid"
                     tone={actionTones[action]}
                     loading={saving}
@@ -473,7 +475,7 @@ const RoutineForm = ({
                 >
                     {actionLabels[action]}
                 </PlannerButton>
-            </div>
+            </PlannerDialogActions>
         </Form>
     )
 }
@@ -721,6 +723,11 @@ const RoutineDialog = ({
     return (
         <PlannerDialog
             isOpen
+            width={
+                formReady && (action === 'create' || action === 'edit')
+                    ? 850
+                    : undefined
+            }
             aria={{ labelledby: headingId, modal: true }}
             closable={false}
             closeTimeoutMS={0}
@@ -773,7 +780,7 @@ const RoutineDialog = ({
                         유지됩니다.
                     </p>
                     {message}
-                    <div className="planner-dialog-actions">
+                    <PlannerDialogActions>
                         <PlannerButton
                             type="button"
                             disabled={saving}
@@ -791,7 +798,7 @@ const RoutineDialog = ({
                         >
                             삭제
                         </PlannerButton>
-                    </div>
+                    </PlannerDialogActions>
                 </div>
             ) : (
                 <div className="space-y-4">
@@ -819,7 +826,7 @@ const RoutineDialog = ({
                             />
                         </div>
                     )}
-                    <div className="planner-dialog-actions">
+                    <PlannerDialogActions>
                         {!routine && feedback?.kind === 'error' && (
                             <PlannerButton
                                 type="button"
@@ -835,7 +842,7 @@ const RoutineDialog = ({
                         <PlannerButton type="button" onClick={close}>
                             닫기
                         </PlannerButton>
-                    </div>
+                    </PlannerDialogActions>
                 </div>
             )}
         </PlannerDialog>

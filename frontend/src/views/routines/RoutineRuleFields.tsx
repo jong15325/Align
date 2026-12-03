@@ -1,12 +1,20 @@
 import { useEffect, useId } from 'react'
 import type { ReactNode, Ref } from 'react'
+import { HiOutlineArrowPath, HiOutlineClock } from 'react-icons/hi2'
+import PlannerBadge from '@/components/shared/planner/PlannerBadge'
+import PlannerTimeField from '@/components/shared/planner/PlannerTimeField'
+import Card from '@/components/ui/Card'
 import Checkbox from '@/components/ui/Checkbox'
 import { FormItem } from '@/components/ui/Form'
 import Input from '@/components/ui/Input'
-import Radio from '@/components/ui/Radio'
+import Segment from '@/components/ui/Segment'
+import Switcher from '@/components/ui/Switcher'
 import TagPicker from '@/views/tags/TagPicker'
-import type { RoutineDayOffset } from '@/services/RoutineService'
-import { allRoutineWeekdays, routineWeekdays } from './routineRule'
+import {
+    allRoutineWeekdays,
+    routineWeekdays,
+    formatRoutineWeekdays,
+} from './routineRule'
 import type { RoutineRuleDraft, RoutineRuleFieldError } from './routineRule'
 
 type Props = {
@@ -15,12 +23,8 @@ type Props = {
     disabled?: boolean
     error?: RoutineRuleFieldError
     titleRef?: Ref<HTMLInputElement>
-    afterTitle?: ReactNode
+    startDateField?: ReactNode
 }
-
-const legendClass = 'mb-1 font-semibold text-gray-900 dark:text-gray-100'
-const optionsClass = 'flex flex-wrap gap-x-4 gap-y-1'
-const optionClass = 'min-h-11 !m-0'
 
 const RoutineRuleFields = ({
     value,
@@ -28,7 +32,7 @@ const RoutineRuleFields = ({
     disabled,
     error,
     titleRef,
-    afterTitle,
+    startDateField,
 }: Props) => {
     const prefix = useId()
     const invalidId = error ? prefix + '-' + error.field : undefined
@@ -52,189 +56,248 @@ const RoutineRuleFields = ({
             </p>
         )
 
-    const renderTime = (
-        label: string,
-        field: 'startTime' | 'endTime',
-        day: 'startDay' | 'endDay',
-    ) => (
-        <FormItem
-            className="!mb-0 min-w-0"
-            label={label}
-            htmlFor={inputProps(field).id}
-        >
-            <Input
-                required
-                {...inputProps(field)}
-                type="time"
-                className="min-w-0 max-w-full"
-                invalid={error?.field === field}
-                value={value[field]}
-                onChange={(event) =>
-                    update({ [field]: event.currentTarget.value })
-                }
-            />
-            {renderError(field)}
-            <fieldset className="mt-1 min-w-0">
-                <legend className="sr-only">{label} 날짜</legend>
-                <Radio.Group
-                    name={prefix + '-' + day}
-                    value={value[day]}
-                    className={optionsClass}
-                    onChange={(offset: RoutineDayOffset) =>
-                        update({ [day]: offset })
-                    }
-                >
-                    <Radio className={optionClass} value={0}>
-                        당일
-                    </Radio>
-                    <Radio className={optionClass} value={1}>
-                        다음 날
-                    </Radio>
-                </Radio.Group>
-            </fieldset>
-        </FormItem>
-    )
+    const weekdays = value.everyDay
+        ? '매일'
+        : formatRoutineWeekdays(value.weekdays) || '요일 미선택'
+    const timeLabel = (time: string, day: 0 | 1) =>
+        (day ? '다음 날 ' : '') + (time || '시각 미입력')
+    const timeRange = value.timed
+        ? [
+              timeLabel(value.startTime, value.startDay),
+              ...(value.includeEnd
+                  ? [timeLabel(value.endTime, value.endDay)]
+                  : []),
+          ].join('–')
+        : '시간 미정'
 
     return (
-        <fieldset disabled={disabled} className="min-w-0 space-y-4">
-            <FormItem
-                className="!mb-0"
-                label="제목"
-                htmlFor={inputProps('title').id}
-            >
-                <Input
-                    required
-                    {...inputProps('title')}
-                    ref={titleRef}
-                    maxLength={200}
-                    invalid={error?.field === 'title'}
-                    value={value.title}
-                    onChange={(event) =>
-                        update({ title: event.currentTarget.value })
-                    }
-                />
-                {renderError('title')}
-            </FormItem>
-            {afterTitle}
-            <fieldset className="min-w-0">
-                <legend className={legendClass}>반복 요일</legend>
-                <Radio.Group
-                    name={prefix + '-repeat'}
-                    value={value.everyDay ? 'daily' : 'weekdays'}
-                    className={optionsClass}
-                    onChange={(repeat: 'daily' | 'weekdays') =>
-                        update({ everyDay: repeat === 'daily' })
-                    }
+        <div className="planner-grid">
+            <fieldset disabled={disabled} className="planner-stack">
+                <FormItem
+                    className="!mb-0"
+                    label="제목"
+                    htmlFor={inputProps('title').id}
                 >
-                    <Radio className={optionClass} value="daily">
-                        매일
-                    </Radio>
-                    <Radio className={optionClass} value="weekdays">
-                        요일 선택
-                    </Radio>
-                </Radio.Group>
-                {!value.everyDay && (
-                    <fieldset
-                        className="mt-1 grid min-w-0 grid-cols-4 gap-x-2 sm:grid-cols-7"
-                        aria-describedby={
-                            error?.field === 'weekdays' ? errorId : undefined
+                    <Input
+                        required
+                        {...inputProps('title')}
+                        ref={titleRef}
+                        maxLength={200}
+                        invalid={error?.field === 'title'}
+                        value={value.title}
+                        onChange={(event) =>
+                            update({ title: event.currentTarget.value })
+                        }
+                    />
+                    {renderError('title')}
+                </FormItem>
+                <section className="planner-section">
+                    <h3>
+                        <span className="planner-marker">
+                            <HiOutlineArrowPath aria-hidden="true" />
+                        </span>
+                        반복 규칙
+                    </h3>
+                    <Segment
+                        className="planner-segment"
+                        role="group"
+                        aria-label="반복 규칙"
+                        value={value.everyDay ? 'daily' : 'weekdays'}
+                        size="sm"
+                        onChange={(repeat) =>
+                            update({ everyDay: repeat === 'daily' })
                         }
                     >
-                        <legend className="sr-only">반복할 요일 선택</legend>
-                        {allRoutineWeekdays.map((day, index) => (
-                            <Checkbox
-                                key={day}
-                                {...(index === 0 ? inputProps('weekdays') : {})}
-                                className={optionClass}
-                                aria-label={routineWeekdays[day] + '요일'}
-                                checked={value.weekdays.includes(day)}
-                                onChange={(_, event) =>
-                                    update({
-                                        weekdays: event.currentTarget.checked
-                                            ? [...value.weekdays, day]
-                                            : value.weekdays.filter(
-                                                  (selected) =>
-                                                      selected !== day,
-                                              ),
-                                    })
-                                }
+                        <Segment.Item
+                            value="weekdays"
+                            type="button"
+                            aria-pressed={!value.everyDay}
+                        >
+                            요일 선택
+                        </Segment.Item>
+                        <Segment.Item
+                            value="daily"
+                            type="button"
+                            aria-pressed={value.everyDay}
+                        >
+                            매일
+                        </Segment.Item>
+                    </Segment>
+                    {!value.everyDay && (
+                        <div
+                            className="planner-week"
+                            role="group"
+                            aria-label="반복 요일"
+                            aria-describedby={
+                                error?.field === 'weekdays'
+                                    ? errorId
+                                    : undefined
+                            }
+                        >
+                            {allRoutineWeekdays.map((day, index) => (
+                                <Checkbox
+                                    key={day}
+                                    {...(index === 0
+                                        ? inputProps('weekdays')
+                                        : {})}
+                                    className="planner-week-day"
+                                    aria-label={routineWeekdays[day] + '요일'}
+                                    checked={value.weekdays.includes(day)}
+                                    onChange={(_, event) =>
+                                        update({
+                                            weekdays: event.currentTarget
+                                                .checked
+                                                ? [...value.weekdays, day]
+                                                : value.weekdays.filter(
+                                                      (selected) =>
+                                                          selected !== day,
+                                                  ),
+                                        })
+                                    }
+                                >
+                                    {routineWeekdays[day]}
+                                </Checkbox>
+                            ))}
+                        </div>
+                    )}
+                    {renderError('weekdays')}
+                    {startDateField}
+                </section>
+                <section className="planner-section">
+                    <h3>
+                        <span className="planner-marker">
+                            <HiOutlineClock aria-hidden="true" />
+                        </span>
+                        시간
+                    </h3>
+                    <Segment
+                        role="group"
+                        aria-label="시간 지정 여부"
+                        className="planner-segment"
+                        size="sm"
+                        value={value.timed ? 'timed' : 'untimed'}
+                        onChange={(timing) =>
+                            update({ timed: timing === 'timed' })
+                        }
+                    >
+                        <Segment.Item
+                            type="button"
+                            value="timed"
+                            aria-pressed={value.timed}
+                        >
+                            시간 지정
+                        </Segment.Item>
+                        <Segment.Item
+                            type="button"
+                            value="untimed"
+                            aria-pressed={!value.timed}
+                        >
+                            시간 미정
+                        </Segment.Item>
+                    </Segment>
+                    {value.timed && (
+                        <>
+                            <div
+                                className="planner-time-grid"
+                                data-has-end={value.includeEnd}
                             >
-                                {routineWeekdays[day]}
-                            </Checkbox>
-                        ))}
-                    </fieldset>
-                )}
-                {renderError('weekdays')}
-            </fieldset>
-            <fieldset className="min-w-0">
-                <legend className={legendClass}>시간 배치</legend>
-                <Radio.Group
-                    name={prefix + '-timing'}
-                    value={value.timed ? 'timed' : 'untimed'}
-                    className={optionsClass}
-                    onChange={(timing: 'timed' | 'untimed') =>
-                        update({ timed: timing === 'timed' })
-                    }
+                                <PlannerTimeField
+                                    id={inputProps('startTime').id}
+                                    label="시작 시각"
+                                    day={value.startDay}
+                                    value={value.startTime}
+                                    disabled={disabled}
+                                    invalid={error?.field === 'startTime'}
+                                    errorId={errorId}
+                                    onChange={(startTime) =>
+                                        update({ startTime })
+                                    }
+                                    onDayChange={(startDay) =>
+                                        update({ startDay })
+                                    }
+                                />
+                                <PlannerTimeField
+                                    id={inputProps('endTime').id}
+                                    label="종료 시각"
+                                    day={value.endDay}
+                                    value={value.endTime}
+                                    enabled={value.includeEnd}
+                                    disabled={disabled}
+                                    invalid={error?.field === 'endTime'}
+                                    errorId={errorId}
+                                    heading={
+                                        <Checkbox
+                                            className="planner-end-toggle"
+                                            checked={value.includeEnd}
+                                            onChange={(_, event) =>
+                                                update({
+                                                    includeEnd:
+                                                        event.currentTarget
+                                                            .checked,
+                                                })
+                                            }
+                                        >
+                                            종료 시각 지정
+                                        </Checkbox>
+                                    }
+                                    onChange={(endTime) => update({ endTime })}
+                                    onDayChange={(endDay) => update({ endDay })}
+                                />
+                            </div>
+                            {renderError('startTime')}
+                            {renderError('endTime')}
+                            <div className="planner-switch">
+                                <span>자동 시작</span>
+                                <Switcher
+                                    aria-label="자동 시작"
+                                    disabled={disabled}
+                                    checked={value.autoStart}
+                                    onChange={(_, event) =>
+                                        update({
+                                            autoStart:
+                                                event.currentTarget.checked,
+                                        })
+                                    }
+                                />
+                            </div>
+                        </>
+                    )}
+                </section>
+                <FormItem
+                    label="태그"
+                    htmlFor={prefix + '-tags'}
+                    className="!mb-0 min-w-0"
                 >
-                    <Radio className={optionClass} value="untimed">
-                        시간 미정
-                    </Radio>
-                    <Radio className={optionClass} value="timed">
-                        시간 지정
-                    </Radio>
-                </Radio.Group>
+                    <TagPicker
+                        inputId={prefix + '-tags'}
+                        value={value.tagIds}
+                        disabled={disabled}
+                        onChange={(tagIds) => update({ tagIds })}
+                    />
+                </FormItem>
             </fieldset>
-            {value.timed && (
-                <div className="min-w-0 space-y-3 rounded-xl border border-gray-200 p-3 dark:border-gray-700">
-                    {renderTime('시작 시각', 'startTime', 'startDay')}
-                    <div>
-                        <Checkbox
-                            className={optionClass}
-                            checked={value.includeEnd}
-                            onChange={(_, event) =>
-                                update({
-                                    includeEnd: event.currentTarget.checked,
-                                })
-                            }
-                        >
-                            종료 시각 지정 (선택)
-                        </Checkbox>
-                        {value.includeEnd &&
-                            renderTime('종료 시각', 'endTime', 'endDay')}
+            <aside>
+                <Card className="planner-side">
+                    <div className="planner-aside-head">
+                        <span className="planner-marker">
+                            <HiOutlineArrowPath aria-hidden="true" />
+                        </span>
+                        <h3 className="text-base">반복 요약</h3>
                     </div>
-                    <fieldset className="min-w-0">
-                        <legend className={legendClass}>시작 방식</legend>
-                        <Radio.Group
-                            name={prefix + '-start-mode'}
-                            value={value.autoStart ? 'automatic' : 'manual'}
-                            className={optionsClass}
-                            onChange={(mode: 'manual' | 'automatic') =>
-                                update({ autoStart: mode === 'automatic' })
-                            }
+                    <div className="planner-summary-line my-3 flex flex-col gap-1">
+                        <strong>{weekdays}</strong>
+                        <span className="tabular-nums">{timeRange}</span>
+                    </div>
+                    {value.timed && (
+                        <PlannerBadge
+                            tone={value.autoStart ? 'success' : 'neutral'}
                         >
-                            <Radio className={optionClass} value="manual">
-                                직접 시작
-                            </Radio>
-                            <Radio className={optionClass} value="automatic">
-                                자동 시작
-                            </Radio>
-                        </Radio.Group>
-                    </fieldset>
-                </div>
-            )}
-            <FormItem
-                label="태그"
-                htmlFor={prefix + '-tags'}
-                className="!mb-0 min-w-0"
-            >
-                <TagPicker
-                    inputId={prefix + '-tags'}
-                    value={value.tagIds}
-                    disabled={disabled}
-                    onChange={(tagIds) => update({ tagIds })}
-                />
-            </FormItem>
-        </fieldset>
+                            {value.autoStart ? '자동 시작' : '직접 시작'}
+                        </PlannerBadge>
+                    )}
+                </Card>
+            </aside>
+        </div>
     )
 }
 

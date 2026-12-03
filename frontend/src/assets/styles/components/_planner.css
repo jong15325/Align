@@ -1,0 +1,291 @@
+@layer components {
+  body:has(.planner-dialog-overlay) {
+    overflow: hidden;
+  }
+
+  .planner-dialog-overlay {
+    --planner-dialog-inset: max(1rem, env(safe-area-inset-top), env(safe-area-inset-bottom));
+    --planner-dialog-padding: 1.5rem;
+    --planner-dialog-rule: var(--gray-200);
+    --planner-dialog-surface: var(--neutral);
+    @apply flex flex-col overflow-hidden overscroll-contain;
+    background: rgb(17 32 40 / 48%);
+    padding: var(--planner-dialog-inset) max(1rem, env(safe-area-inset-left), env(safe-area-inset-right));
+
+    @variant dark {
+      --planner-dialog-rule: var(--gray-700);
+      --planner-dialog-surface: var(--gray-800);
+    }
+
+    @variant max-sm {
+      --planner-dialog-padding: 0.875rem;
+    }
+  }
+
+  .planner-dialog {
+    @apply w-full max-w-full shrink-0;
+    margin-block: auto;
+  }
+
+  .dialog-content.planner-dialog-content,
+  .planner-dialog-drawer .drawer-content {
+    @apply m-0 flex flex-col overflow-hidden p-0;
+    height: auto;
+    max-height: calc(100dvh - 2 * var(--planner-dialog-inset));
+    background: var(--planner-dialog-surface);
+  }
+
+  .planner-dialog-overlay:has(.planner-dialog-drawer) {
+    padding: 0;
+  }
+
+  .planner-dialog-drawer.drawer {
+    position: absolute;
+    inset: 0;
+    outline: none;
+  }
+
+  .planner-dialog-drawer .drawer-content {
+    inset-inline: 0;
+    bottom: 0 !important;
+    height: auto !important;
+    margin-inline: auto;
+    max-height: min(92dvh, calc(100dvh - env(safe-area-inset-top)));
+    border-radius: 1.25rem 1.25rem 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .planner-dialog-panel.drawer-body {
+    @apply flex min-h-0 flex-col overflow-hidden p-0;
+    height: auto;
+  }
+
+  .planner-dialog-body {
+    @apply min-h-0 flex-1 overflow-y-auto overscroll-contain;
+    padding: 0 var(--planner-dialog-padding) 1rem;
+    scroll-padding-block-start: 5rem;
+  }
+
+  .planner-dialog-title {
+    @apply sticky top-0 z-10 block text-xl font-semibold;
+    background: var(--planner-dialog-surface);
+    border-bottom: 1px solid var(--planner-dialog-rule);
+    margin: 0 calc(-1 * var(--planner-dialog-padding)) 1rem;
+    padding: 1rem var(--planner-dialog-padding);
+  }
+
+  .planner-dialog-title.flex {
+    display: flex;
+  }
+
+  .planner-dialog-footer {
+    @apply shrink-0;
+    background: var(--planner-dialog-surface);
+  }
+
+  .planner-dialog-footer:empty {
+    display: none;
+  }
+
+  .planner-dialog-actions {
+    @apply flex flex-wrap items-center justify-end gap-2;
+    border-top: 1px solid var(--planner-dialog-rule);
+    padding: 0.75rem var(--planner-dialog-padding);
+  }
+
+  .planner-dialog-actions > .button {
+    @apply min-h-11 w-32 px-3 whitespace-normal;
+  }
+
+  .planner-dialog-secondary-action {
+    margin-inline-end: auto;
+  }
+
+  .planner-dialog-actions > .planner-dialog-secondary-action {
+    width: auto;
+    min-width: 3rem;
+  }
+
+  @variant max-sm {
+    .planner-dialog-actions:has(> .button:nth-child(2)) {
+      @apply grid grid-cols-2;
+
+      &:has(> .planner-dialog-secondary-action) {
+        grid-template-columns: auto repeat(2, minmax(0, 1fr));
+      }
+
+      & > .button:not(.planner-dialog-secondary-action) {
+        width: 100%;
+        min-width: 0;
+      }
+    }
+  }
+
+  .planner-grid {
+    @apply grid min-w-0 items-start gap-4;
+    grid-template-columns: minmax(0, 1fr);
+    @variant md {
+      &:has(> aside) { grid-template-columns: minmax(0, 1fr) minmax(0, 0.56fr); }
+    }
+  }
+
+  .planner-stack {
+    @apply flex min-w-0 flex-col gap-3;
+  }
+
+  .planner-section {
+    @apply grid min-w-0 gap-2.5 rounded-2xl border border-teal-100 bg-teal-50/50 p-3;
+    @variant dark { @apply border-teal-900 bg-teal-950/30; }
+  }
+
+  .planner-section > h3, .planner-aside-head {
+    @apply m-0 flex items-center gap-2 text-base font-semibold;
+  }
+
+  .planner-marker {
+    @apply inline-grid size-8 shrink-0 place-items-center rounded-lg bg-teal-100 text-teal-800;
+    @variant dark { @apply bg-teal-900 text-teal-200; }
+  }
+
+  .planner-side {
+    @apply min-w-0 rounded-2xl border border-teal-100 bg-teal-50/50;
+    @variant dark { @apply border-teal-900 bg-teal-950/30; }
+  }
+
+  .planner-summary-line {
+    @apply my-2 grid gap-1 tabular-nums;
+  }
+
+  .planner-label {
+    @apply mb-1 block text-sm font-semibold text-gray-800;
+    @variant dark { @apply text-gray-100; }
+  }
+
+  .planner-segment.segment {
+    @apply grid w-full min-w-0 grid-flow-col auto-cols-fr gap-1 rounded-xl p-1;
+  }
+
+  .planner-segment .segment-item {
+    @apply h-auto min-h-9 min-w-0 whitespace-normal px-1.5 py-1;
+  }
+
+  .planner-date-button.button {
+    @apply grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-3 text-start;
+  }
+
+  .planner-date-button > span:not(:only-child) {
+    @apply min-w-0 whitespace-normal break-keep;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+  }
+
+  @variant max-sm {
+    .planner-date-button.button {
+      @apply gap-1.5 px-2!;
+    }
+
+    .planner-date-button > span:not(:only-child) {
+      font-size: 0.8125rem;
+    }
+  }
+
+  .planner-date-button > span:only-child {
+    @apply col-span-3 justify-start;
+  }
+
+  .planner-date-quick {
+    @apply grid grid-cols-2 gap-2;
+  }
+
+  .planner-calendar {
+    @apply min-w-0 max-w-full;
+  }
+
+  .planner-calendar .picker-view {
+    min-width: 0;
+  }
+
+  .planner-calendar .picker-table {
+    table-layout: fixed;
+  }
+
+  .planner-calendar .date-picker-cell {
+    width: auto;
+  }
+
+  .planner-time-grid {
+    @apply grid min-w-0 grid-cols-1 items-start gap-2;
+    @variant sm { @apply grid-cols-2; }
+  }
+
+  @media (380px <= width < 640px) {
+    .planner-time-grid[data-has-end=true] {
+      @apply grid-cols-2;
+    }
+  }
+
+  .planner-time-grid > * {
+    @apply min-w-0;
+  }
+
+  .planner-time-grid > div > .planner-label, .planner-end-toggle.checkbox-label {
+    @apply m-0 mb-1 flex min-h-8 items-center;
+  }
+
+  .planner-week {
+    @apply grid min-w-0 grid-cols-7 gap-1;
+  }
+
+  @media (width < 360px) {
+    .planner-week {
+      @apply grid-cols-4;
+    }
+  }
+
+  .planner-week-day.checkbox-label {
+    @apply m-0 flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border border-gray-200 bg-white px-0 py-1 text-xs;
+    @variant dark { @apply border-gray-700 bg-gray-800; }
+
+    &:has(input:checked) {
+      @apply border-teal-400 bg-teal-50 text-teal-900;
+      @variant dark { @apply border-teal-700 bg-teal-950 text-teal-100; }
+    }
+  }
+
+  .planner-week-day > span {
+    margin-inline: 0;
+  }
+
+  .planner-week-day .checkbox,
+  .planner-end-toggle .checkbox {
+    @apply text-teal-700;
+    @variant dark { @apply text-teal-500; }
+  }
+
+  .planner-week-day .checkbox {
+    @apply size-4;
+  }
+
+  .planner-week-day:focus-within, .planner-end-toggle:focus-within {
+    @apply outline-2 outline-offset-1 outline-primary;
+  }
+
+  .planner-switch {
+    @apply flex min-h-10 items-center justify-between gap-3 border-t border-gray-200 pt-2 text-sm font-semibold;
+    @variant dark { @apply border-gray-700; }
+  }
+
+  .planner-switch .switcher input {
+    display: block;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .planner-switch .switcher:focus-within {
+    @apply outline-2 outline-offset-2 outline-primary;
+  }
+}

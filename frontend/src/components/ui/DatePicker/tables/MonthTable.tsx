@@ -77,8 +77,10 @@ const MonthTable = (props: MonthTableProps) => {
                     typeof minYear === 'number' ? year > minYear : true
                 }
                 className={className}
-                nextLabel={'Next year'}
-                previousLabel={'Previous year'}
+                nextLabel={locale.startsWith('ko') ? '다음 해' : 'Next year'}
+                previousLabel={
+                    locale.startsWith('ko') ? '이전 해' : 'Previous year'
+                }
                 preventFocus={preventFocus}
                 onNext={() => onYearChange(year + 1)}
                 onPrevious={() => onYearChange(year - 1)}

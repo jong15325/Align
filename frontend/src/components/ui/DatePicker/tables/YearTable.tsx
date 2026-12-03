@@ -5,6 +5,7 @@ import { getDecadeRange, formatYear } from '../utils'
 import type { CommonProps } from '../../@types/common'
 
 export interface YearTableProps extends CommonProps {
+    locale?: string
     value: number
     onChange: (value: number) => void
     minYear?: number
@@ -16,6 +17,7 @@ export interface YearTableProps extends CommonProps {
 const YearTable = (props: YearTableProps) => {
     const {
         className,
+        locale,
         value,
         onChange,
         minYear,
@@ -71,8 +73,12 @@ const YearTable = (props: YearTableProps) => {
                         ? maxYear > range[range.length - 1]
                         : true
                 }
-                nextLabel={'Next decade'}
-                previousLabel={'Previous decade'}
+                nextLabel={
+                    locale?.startsWith('ko') ? '다음 10년' : 'Next decade'
+                }
+                previousLabel={
+                    locale?.startsWith('ko') ? '이전 10년' : 'Previous decade'
+                }
                 preventFocus={preventFocus}
                 onNext={() => setDecade((current) => current + 10)}
                 onPrevious={() => setDecade((current) => current - 10)}

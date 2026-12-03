@@ -1,34 +1,59 @@
 import { useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { isAxiosError } from 'axios'
+import {
+    HiOutlineCheck,
+    HiOutlinePencilSquare,
+    HiOutlinePlus,
+    HiOutlineTrash,
+} from 'react-icons/hi2'
 import useSWR, { useSWRConfig } from 'swr'
 import PlannerButton from '@/components/shared/planner/PlannerButton'
-import PlannerDialog from '@/components/shared/planner/PlannerDialog'
+import PlannerDialog, {
+    PlannerDialogActions,
+} from '@/components/shared/planner/PlannerDialog'
 import Alert from '@/components/ui/Alert'
-import { Form, FormItem } from '@/components/ui/Form'
+import { Form } from '@/components/ui/Form'
 import Input from '@/components/ui/Input'
+import Radio from '@/components/ui/Radio'
 import {
     createTag,
     deleteTag,
     getTags,
     isTagRelatedKey,
-    renameTag,
     tagsKey,
+    updateTag,
 } from '@/services/TagService'
-import type { Tag } from '@/services/TagService'
+import type { Tag, TagColor } from '@/services/TagService'
 import {
     scheduleErrorMessage,
     scheduleErrorStatus,
 } from '../schedule/scheduleErrors'
+import TagBadge from './TagBadge'
+
+const colorNames: Record<TagColor, string> = {
+    blue: '파랑',
+    teal: '청록',
+    green: '초록',
+    orange: '주황',
+    pink: '분홍',
+    purple: '보라',
+}
+
+const nameKey = (name: string) =>
+    name.trim().normalize('NFKC').toLowerCase().normalize('NFKC').trim()
 
 const TagManagerDialog = ({ onClose }: { onClose: () => void }) => {
     const headingId = useId()
     const inputId = useId()
+    const colorId = useId()
+    const duplicateId = useId()
     const errorId = useId()
     const deleteHeadingId = useId()
     const deleteConfirmationId = useId()
     const nameInput = useRef<HTMLInputElement>(null)
     const cancelDelete = useRef<HTMLButtonElement>(null)
+    const confirmation = useRef<HTMLDivElement>(null)
     const deleteTrigger = useRef<HTMLButtonElement>(null)
     const inFlight = useRef(false)
     const {
@@ -38,11 +63,20 @@ const TagManagerDialog = ({ onClose }: { onClose: () => void }) => {
     } = useSWR(tagsKey, getTags)
     const { mutate } = useSWRConfig()
     const [name, setName] = useState('')
+    const [color, setColor] = useState<TagColor>('teal')
     const [editing, setEditing] = useState<Tag>()
     const [deleting, setDeleting] = useState<Tag>()
     const [pending, setPending] = useState(false)
     const [error, setError] = useState('')
     const [reviewRequired, setReviewRequired] = useState(false)
+    const trimmed = name.trim()
+    const key = nameKey(trimmed)
+    const duplicate = Boolean(
+        key &&
+            data?.some(
+                (tag) => tag.id !== editing?.id && nameKey(tag.name) === key,
+            ),
+    )
 
     const close = () => {
         if (!inFlight.current) onClose()
@@ -52,6 +86,7 @@ const TagManagerDialog = ({ onClose }: { onClose: () => void }) => {
         setEditing(undefined)
         setDeleting(undefined)
         setName('')
+        setColor('teal')
         setError('')
         setReviewRequired(false)
         const trigger = deleteTrigger.current
@@ -68,6 +103,7 @@ const TagManagerDialog = ({ onClose }: { onClose: () => void }) => {
     const edit = (tag: Tag) => {
         setEditing(tag)
         setName(tag.name)
+        setColor(tag.color)
         setError('')
         setReviewRequired(false)
         requestAnimationFrame(() => nameInput.current?.focus())
@@ -78,9 +114,13 @@ const TagManagerDialog = ({ onClose }: { onClose: () => void }) => {
         setDeleting(tag)
         setEditing(undefined)
         setName('')
+        setColor('teal')
         setError('')
         setReviewRequired(false)
-        requestAnimationFrame(() => cancelDelete.current?.focus())
+        requestAnimationFrame(() => {
+            cancelDelete.current?.focus({ preventScroll: true })
+            confirmation.current?.scrollIntoView({ block: 'nearest' })
+        })
     }
 
     const refreshConflict = async (tag: Tag, deletingTag: boolean) => {
@@ -93,12 +133,19 @@ const TagManagerDialog = ({ onClose }: { onClose: () => void }) => {
                 setError('태그가 이미 삭제되었습니다.')
                 return
             }
-            if (deletingTag) setDeleting(current)
-            else setEditing(current)
+            if (deletingTag) {
+                setDeleting(current)
+            } else {
+                setEditing(current)
+                if (color === tag.color) setColor(current.color)
+                if (trimmed === tag.name) setName(current.name)
+            }
             setError(
-                '태그가 먼저 변경되었습니다. 최신 이름 ' +
+                '태그가 먼저 변경되었습니다. 최신 태그 ‘' +
                     current.name +
-                    '을 확인하고 다시 시도해 주세요.',
+                    '’(' +
+                    colorNames[current.color] +
+                    ')을 확인하고 다시 시도해 주세요.',
             )
         } catch (failure) {
             setReviewRequired(true)
@@ -148,8 +195,8 @@ const TagManagerDialog = ({ onClose }: { onClose: () => void }) => {
     const save = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault()
         if (deleting || inFlight.current) return
-        const text = name.trim()
-        if (!text || text.length > 40) {
+        if (!reviewRequired && duplicate) return
+        if (!reviewRequired && (!trimmed || trimmed.length > 40)) {
             setError('태그 이름을 1~40자로 입력해 주세요.')
             nameInput.current?.focus()
             return
@@ -157,8 +204,8 @@ const TagManagerDialog = ({ onClose }: { onClose: () => void }) => {
         void run(
             async () => {
                 const saved = editing
-                    ? await renameTag(editing, text)
-                    : await createTag(text)
+                    ? await updateTag(editing, trimmed, color)
+                    : await createTag(trimmed, color)
                 await refreshTags(
                     (tags) =>
                         tags?.some(({ id }) => id === saved.id)
@@ -211,44 +258,45 @@ const TagManagerDialog = ({ onClose }: { onClose: () => void }) => {
             ? [...data, deleting]
             : data
     const deleteConfirmation = deleting && (
-        <div
-            id={deleteConfirmationId}
-            role="group"
-            aria-labelledby={deleteHeadingId}
-            className="mt-1.5 flex min-w-0 flex-col gap-2 rounded-lg bg-rose-50 p-3 dark:bg-rose-950/30"
+        <Alert
+            ref={confirmation}
+            type="danger"
+            duration={0}
+            className="planner-tag-confirm"
         >
-            <h3
-                id={deleteHeadingId}
-                className="text-sm font-semibold [overflow-wrap:anywhere]"
+            <div
+                id={deleteConfirmationId}
+                role="group"
+                aria-labelledby={deleteHeadingId}
             >
-                {deleting.name} 태그 삭제
-            </h3>
-            <p className="text-sm">
-                일정, 할 일, 반복 루틴에서 이 태그의 지정이 해제됩니다.
-            </p>
-            {errorMessage}
-            <div className="flex flex-wrap justify-end gap-2">
-                <PlannerButton
-                    ref={cancelDelete}
-                    type="button"
-                    size="sm"
-                    disabled={pending}
-                    onClick={() => resetForm(true)}
-                >
-                    취소
-                </PlannerButton>
-                <PlannerButton
-                    type="button"
-                    size="sm"
-                    variant="solid"
-                    tone={reviewRequired ? 'warning' : 'danger'}
-                    loading={pending}
-                    onClick={() => remove(deleting)}
-                >
-                    {reviewRequired ? '최신 태그 불러오기' : '태그 삭제'}
-                </PlannerButton>
+                <strong id={deleteHeadingId}>
+                    ‘{deleting.name}’ 태그를 삭제할까요?
+                </strong>
+                <p>태그만 해제되고 일정, 할 일, 반복 루틴은 그대로 남아요.</p>
+                {errorMessage}
+                <div className="planner-tag-controls flex-wrap">
+                    <PlannerButton
+                        ref={cancelDelete}
+                        type="button"
+                        size="sm"
+                        disabled={pending}
+                        onClick={() => resetForm(true)}
+                    >
+                        취소
+                    </PlannerButton>
+                    <PlannerButton
+                        type="button"
+                        size="sm"
+                        variant="solid"
+                        tone={reviewRequired ? 'warning' : 'danger'}
+                        loading={pending}
+                        onClick={() => remove(deleting)}
+                    >
+                        {reviewRequired ? '최신 태그 불러오기' : '삭제'}
+                    </PlannerButton>
+                </div>
             </div>
-        </div>
+        </Alert>
     )
 
     return (
@@ -259,73 +307,157 @@ const TagManagerDialog = ({ onClose }: { onClose: () => void }) => {
             closeTimeoutMS={0}
             shouldCloseOnOverlayClick={false}
             onAfterOpen={() => nameInput.current?.focus()}
-            onRequestClose={close}
+            onRequestClose={() => {
+                if (inFlight.current) return
+                if (deleting) resetForm(true)
+                else close()
+            }}
         >
             <h2 id={headingId} className="planner-dialog-title">
                 태그 관리
             </h2>
-            <div className="flex min-w-0 flex-col gap-4" aria-busy={pending}>
-                <Form noValidate onSubmit={save}>
-                    <FormItem
-                        className="!mb-0"
-                        htmlFor={inputId}
-                        label={editing ? '새 태그 이름' : '태그 이름'}
-                    >
-                        <div className="flex min-w-0 items-center gap-2">
-                            <Input
-                                ref={nameInput}
-                                required
-                                id={inputId}
-                                maxLength={40}
-                                value={name}
-                                className="min-w-0 flex-1"
-                                disabled={Boolean(deleting)}
-                                readOnly={pending}
-                                aria-describedby={
-                                    !deleting && error ? errorId : undefined
+            <div className="planner-tag-manager" aria-busy={pending}>
+                <Form
+                    noValidate
+                    containerClassName="planner-tag-editor"
+                    onSubmit={save}
+                >
+                    <div>
+                        <label htmlFor={inputId} className="planner-tag-label">
+                            태그 이름
+                        </label>
+                        <Input
+                            ref={nameInput}
+                            required
+                            id={inputId}
+                            maxLength={40}
+                            value={name}
+                            autoComplete="off"
+                            placeholder="예: 독서"
+                            invalid={duplicate}
+                            aria-invalid={duplicate}
+                            disabled={Boolean(deleting)}
+                            readOnly={pending}
+                            aria-describedby={
+                                duplicate
+                                    ? duplicateId
+                                    : !deleting && error
+                                      ? errorId
+                                      : undefined
+                            }
+                            onChange={(event) => {
+                                setName(event.currentTarget.value)
+                                setError('')
+                            }}
+                            onKeyDown={(event) => {
+                                if (
+                                    event.key === 'Enter' &&
+                                    event.nativeEvent.isComposing
+                                ) {
+                                    event.preventDefault()
                                 }
-                                onChange={(event) => {
-                                    setName(event.currentTarget.value)
-                                    setError('')
-                                }}
-                                onKeyDown={(event) => {
-                                    if (
-                                        event.key === 'Enter' &&
-                                        event.nativeEvent.isComposing
-                                    ) {
-                                        event.preventDefault()
-                                    }
-                                }}
+                            }}
+                        />
+                        {duplicate && (
+                            <p
+                                className="mt-1.5 text-sm text-rose-800 dark:text-rose-300"
+                                id={duplicateId}
+                                role="alert"
+                            >
+                                이미 사용 중인 태그 이름이에요.
+                            </p>
+                        )}
+                    </div>
+                    <div role="radiogroup" aria-labelledby={colorId}>
+                        <div id={colorId} className="planner-tag-label">
+                            태그 색상
+                        </div>
+                        <Radio.Group
+                            name={colorId}
+                            className="planner-tag-palette"
+                            value={color}
+                            disabled={pending || Boolean(deleting)}
+                            onChange={setColor}
+                        >
+                            {(Object.keys(colorNames) as TagColor[]).map(
+                                (tint) => (
+                                    <Radio
+                                        key={tint}
+                                        value={tint}
+                                        className={
+                                            'planner-swatch planner-tint-' +
+                                            tint
+                                        }
+                                    >
+                                        <span
+                                            className="planner-swatch-dot"
+                                            aria-hidden="true"
+                                        >
+                                            {color === tint && (
+                                                <HiOutlineCheck />
+                                            )}
+                                        </span>
+                                        {colorNames[tint]}
+                                    </Radio>
+                                ),
+                            )}
+                        </Radio.Group>
+                    </div>
+                    <div
+                        className="planner-tag-submit"
+                        data-review={reviewRequired && !deleting}
+                    >
+                        <div
+                            className="planner-tag-sample"
+                            role="group"
+                            aria-label="태그 미리보기"
+                        >
+                            <span>미리보기</span>
+                            <TagBadge
+                                tag={{ name: trimmed || '새 태그', color }}
                             />
+                        </div>
+                        <div className="planner-tag-controls">
+                            {editing && (
+                                <PlannerButton
+                                    type="button"
+                                    size="sm"
+                                    disabled={pending}
+                                    onClick={() => resetForm()}
+                                >
+                                    취소
+                                </PlannerButton>
+                            )}
                             <PlannerButton
                                 type="submit"
+                                size="sm"
                                 variant="solid"
-                                tone={reviewRequired ? 'warning' : 'accent'}
-                                className="shrink-0 whitespace-nowrap !px-3"
-                                disabled={Boolean(deleting)}
+                                tone={
+                                    reviewRequired && !deleting
+                                        ? 'warning'
+                                        : 'accent'
+                                }
+                                icon={
+                                    reviewRequired ? undefined : editing ? (
+                                        <HiOutlineCheck />
+                                    ) : (
+                                        <HiOutlinePlus />
+                                    )
+                                }
+                                disabled={
+                                    Boolean(deleting) ||
+                                    (!reviewRequired && (!trimmed || duplicate))
+                                }
                                 loading={pending && !deleting}
                             >
                                 {reviewRequired && !deleting
                                     ? '최신 태그 불러오기'
                                     : editing
-                                      ? '이름 저장'
-                                      : '태그 추가'}
+                                      ? '저장'
+                                      : '추가'}
                             </PlannerButton>
                         </div>
-                    </FormItem>
-                    {editing && (
-                        <div className="mt-2 flex justify-end">
-                            <PlannerButton
-                                type="button"
-                                size="sm"
-                                variant="plain"
-                                disabled={pending}
-                                onClick={() => resetForm()}
-                            >
-                                이름 변경 취소
-                            </PlannerButton>
-                        </div>
-                    )}
+                    </div>
                 </Form>
                 {!deleting && errorMessage}
                 {listError && (
@@ -342,38 +474,46 @@ const TagManagerDialog = ({ onClose }: { onClose: () => void }) => {
                     </div>
                 )}
                 {visibleTags ? (
-                    visibleTags.length ? (
+                    <section>
+                        <h3 className="planner-tag-heading">
+                            내 태그 <span>{visibleTags.length}</span>
+                        </h3>
+                        {!visibleTags.length && (
+                            <p className="planner-tag-empty">
+                                아직 등록한 태그가 없어요.
+                            </p>
+                        )}
                         <ul
-                            aria-label="공통 태그"
-                            className="divide-y divide-gray-200 rounded-xl border border-gray-200 px-2.5 dark:divide-gray-700 dark:border-gray-700 sm:px-3"
+                            aria-label="태그 목록"
+                            className="planner-managed-tags"
                         >
                             {visibleTags.map((tag) => (
-                                <li key={tag.id} className="min-w-0 py-1.5">
-                                    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-                                        <span className="min-w-0 font-semibold text-gray-900 [overflow-wrap:anywhere] dark:text-gray-100">
-                                            {tag.name}
-                                        </span>
-                                        <div className="flex shrink-0 gap-1">
+                                <li key={tag.id}>
+                                    <div
+                                        className="planner-managed-row"
+                                        data-editing={editing?.id === tag.id}
+                                    >
+                                        <TagBadge tag={tag} />
+                                        <div className="planner-tag-controls">
                                             <PlannerButton
                                                 type="button"
                                                 size="sm"
                                                 variant="plain"
-                                                className="whitespace-nowrap !px-2"
+                                                title="수정"
+                                                icon={<HiOutlinePencilSquare />}
                                                 disabled={
                                                     pending || Boolean(deleting)
                                                 }
-                                                aria-label={
-                                                    tag.name + ' 이름 바꾸기'
-                                                }
+                                                aria-label={tag.name + ' 변경'}
                                                 onClick={() => edit(tag)}
-                                            >
-                                                이름 바꾸기
-                                            </PlannerButton>
+                                            />
                                             <PlannerButton
                                                 type="button"
                                                 size="sm"
                                                 variant="plain"
-                                                className="whitespace-nowrap !px-2"
+                                                tone="danger"
+                                                title="삭제"
+                                                icon={<HiOutlineTrash />}
                                                 disabled={
                                                     pending || Boolean(deleting)
                                                 }
@@ -392,9 +532,7 @@ const TagManagerDialog = ({ onClose }: { onClose: () => void }) => {
                                                         event.currentTarget,
                                                     )
                                                 }
-                                            >
-                                                삭제
-                                            </PlannerButton>
+                                            />
                                         </div>
                                     </div>
                                     {deleting?.id === tag.id &&
@@ -402,18 +540,16 @@ const TagManagerDialog = ({ onClose }: { onClose: () => void }) => {
                                 </li>
                             ))}
                         </ul>
-                    ) : (
-                        <p>등록된 태그가 없습니다.</p>
-                    )
+                    </section>
                 ) : (
                     !listError && <p role="status">태그를 불러오는 중입니다.</p>
                 )}
             </div>
-            <div className="planner-dialog-actions">
+            <PlannerDialogActions>
                 <PlannerButton type="button" disabled={pending} onClick={close}>
                     닫기
                 </PlannerButton>
-            </div>
+            </PlannerDialogActions>
         </PlannerDialog>
     )
 }

@@ -3,6 +3,7 @@ import useSWR from 'swr'
 import PlannerButton from '@/components/shared/planner/PlannerButton'
 import Select from '@/components/ui/Select'
 import { getTags, tagsKey } from '@/services/TagService'
+import TagBadge from './TagBadge'
 
 type Props = {
     value: string | null
@@ -13,10 +14,10 @@ type Props = {
 const TagFilter = ({ value, onChange, className }: Props) => {
     const inputId = useId()
     const { data, error, isLoading, mutate } = useSWR(tagsKey, getTags)
-    const all = { value: null, label: '모든 태그' }
+    const all = { value: null, label: '모든 태그', tag: undefined }
     const options = [
         all,
-        ...(data ?? []).map(({ id, name }) => ({ value: id, label: name })),
+        ...(data ?? []).map((tag) => ({ value: tag.id, label: tag.name, tag })),
     ]
 
     return (
@@ -25,23 +26,19 @@ const TagFilter = ({ value, onChange, className }: Props) => {
                 태그 필터
             </label>
             <Select
+                className="planner-tag-select"
                 inputId={inputId}
                 isLoading={isLoading}
                 isSearchable={false}
                 options={options}
-                formatOptionLabel={(option, { context }) =>
-                    context === 'menu' ? (
-                        <span className="min-w-0 [overflow-wrap:anywhere]">
-                            {option.label}
-                        </span>
-                    ) : (
-                        option.label
-                    )
+                formatOptionLabel={(option) =>
+                    option.tag ? <TagBadge tag={option.tag} /> : option.label
                 }
                 value={
                     options.find((option) => option.value === value) ?? {
                         value,
                         label: data ? '삭제된 태그' : '선택된 태그',
+                        tag: undefined,
                     }
                 }
                 getOptionValue={(option) => option.value ?? ''}
