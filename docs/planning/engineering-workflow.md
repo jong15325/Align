@@ -48,6 +48,67 @@ IDE에서 백엔드를 띄울 때 실행 구성의 환경 변수 파일로 프�
 
 HTTPS로 배포할 때는 백엔드 환경에 `ALIGN_SESSION_COOKIE_SECURE=true`를 지정해 보안 세션 쿠키를 사용한다. [백엔드 설정](../../backend/src/main/resources/application.yml)
 
+## Docker 배포
+
+[기본 Compose](../../compose.yaml)에 [배포 Compose](../../compose.deploy.yaml)를 함께 적용한다. 앱의 호스트 접속점은 프런트이며 기본 주소는 `http://127.0.0.1:18482`다. [Nginx](../../frontend/nginx.conf)가 같은 주소의 `/api`를 내부 `backend:8082`로 전달한다.
+
+- 배포에 사용할 `align` 프로젝트의 MySQL이 정상인지 확인한다. 기본 배포 대상은 MySQL의 `align_deploy` 스키마와 해당 스키마에 접근할 수 있는 `align_deploy` 계정이다. 기존 데이터를 옮길 때는 스키마, 데이터, Flyway 이력을 함께 옮긴다.
+- 배포 호스트에 외부 Docker 네트워크 `public-edge`가 있어야 한다. 프런트가 이 네트워크에서 `align-frontend` 별칭을 사용한다.
+- 기존 MySQL에 쓰던 `.env` 경로를 지정하고, 배포 작업 폴더의 `.env.deploy`에 배포 변수 값을 설정한다. 두 파일은 Git에서 제외한다.
+
+| 배포 환경 변수 | 용도 |
+| --- | --- |
+| `ALIGN_DEPLOY_DB_URL`, `ALIGN_DEPLOY_DB_USER` | 배포 DB 접속 정보. 기본값은 `jdbc:mysql://mysql:3306/align_deploy`와 `align_deploy` |
+| `ALIGN_DEPLOY_DB_PASSWORD` | 배포 DB 계정의 비밀번호. 필수 |
+| `ALIGN_DEPLOY_HTTP_PORT` | 프런트의 호스트 포트. 기본값은 `18482` |
+| `ALIGN_SESSION_COOKIE_SECURE` | HTTPS로 공개하면 `true`. 로컬 HTTP 기본값은 `false` |
+
+기존 배포를 업데이트할 때는 배포 DB 덤프를 저장소 밖에 보관하고 파일 크기와 체크섬을 확인한다. 롤백에 사용할 현재 백엔드·프런트 이미지 ID도 기록한다. 이미지를 되돌릴 때는 새 스키마와 이전 백엔드의 호환성을 먼저 확인한다.
+
+배포 작업 폴더 루트에서 `$alignMySqlEnv`를 실제 환경 파일의 경로로 바꾸고 실행한다.
+
+```powershell
+$alignMySqlEnv = 'C:/Projects/Align/.env'
+$alignDeploy = @('-p', 'align', '--env-file', $alignMySqlEnv, '--env-file', '.env.deploy', '-f', 'compose.yaml', '-f', 'compose.deploy.yaml')
+docker compose @alignDeploy config --quiet
+docker compose @alignDeploy build backend frontend
+```
+
+실행 중인 MySQL과 공용 터널을 유지하면서 앱만 교체한다. 백엔드가 정상 상태가 된 뒤 프런트를 기동한다. 기존 데이터의 회원 소유권 이행이 필요하면 일반 기동 전에 [배포 DB 소유권 이행](#배포-db-소유권-이행)을 진행한다.
+
+```powershell
+docker compose @alignDeploy up -d --no-deps --wait backend
+docker compose @alignDeploy up -d --no-deps --wait frontend
+docker compose @alignDeploy ps mysql backend frontend
+```
+
+프런트 주소에서 `/api/auth/csrf`가 HTTP `200`을 반환하는지 확인하고 로그인한다. DB 이행이 있는 배포에서는 Flyway 적용 결과와 기존 일정·반복 루틴·할 일도 확인한다. HTTPS 배포는 외부 주소에서 로그인과 새로고침 후 세션 유지, `JSESSIONID`의 `Secure` 속성을 확인한다.
+
+### 배포 DB 소유권 이행
+
+회원 소유권 이행 전 데이터가 있는 DB에는 `.env.deploy`에 `ALIGN_LEGACY_OWNER_LOGIN_ID`와 `ALIGN_LEGACY_OWNER_NAME`을 임시로 지정한다. 기존 배포 백엔드를 중지하고 PowerShell 7.1 이상에서 비밀번호를 가린 입력으로 받아 일회성 백엔드에 전달한다. [회원 소유권 이행](implementation-design.md#회원-소유권-이행)
+
+```powershell
+docker compose @alignDeploy stop backend
+if ($LASTEXITCODE -ne 0) { throw '배포 백엔드 중지 실패' }
+
+try {
+    $env:ALIGN_LEGACY_OWNER_PASSWORD = Read-Host -Prompt '기존 데이터 소유자 비밀번호' -MaskInput
+    docker compose @alignDeploy run -d --rm --no-deps --name align-owner-bootstrap -e ALIGN_LEGACY_OWNER_PASSWORD backend
+    if ($LASTEXITCODE -ne 0) { throw '소유권 이행 백엔드 기동 실패' }
+} finally {
+    Remove-Item Env:ALIGN_LEGACY_OWNER_PASSWORD -ErrorAction SilentlyContinue
+}
+
+docker logs -f align-owner-bootstrap
+```
+
+로그에서 Flyway 이행과 백엔드 기동 성공을 확인한다. `Ctrl+C`로 로그 보기를 닫고 `docker stop align-owner-bootstrap`으로 일회성 컨테이너를 중지한다. `.env.deploy`에서 임시 소유자 정보를 제거한 뒤 일반 기동 절차를 실행한다.
+
+### Cloudflare HTTPS 연결
+
+공용 터널을 `public-edge`에 연결하고 Align 공개 호스트의 원본 주소를 `http://align-frontend:8080`으로 지정한다. 로컬에서 관리하는 터널은 `http_status:404` 기본 규칙 앞에 Align 호스트 규칙을 추가한다. 공개 호스트의 DNS가 해당 터널을 가리키는지 확인한다. 터널 설정을 변경했다면 규칙을 검증하고 터널을 재시작한 뒤 기존 호스트와 Align에 다시 접속한다.
+
 ## 첫 Git 반영
 
 첫 반영에는 개발 규칙, 기획 문서, 프로젝트 스킬을 함께 담는다. Ecme 기반 프런트 소스를 원격에 포함할 범위는 템플릿 라이선스를 확인한 뒤 정한다. 작업 순서와 메시지 형식은 [Git 워크플로](../../.agents/skills/align-git-workflow/SKILL.md)를 따른다.

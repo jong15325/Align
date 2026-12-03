@@ -1,0 +1,13 @@
+**
+!package.json
+!package-lock.json
+!index.html
+!vite.config.ts
+!tsconfig*.json
+!tailwind.config.cjs
+!postcss.config.cjs
+!public/**
+!src/**
+!nginx.conf
+**/.env
+**/.env.*
