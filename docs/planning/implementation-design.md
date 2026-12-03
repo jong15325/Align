@@ -87,6 +87,8 @@
 
 인증은 `HttpOnly`와 `SameSite=Lax`가 적용된 세션 쿠키를 사용한다. 변경 요청은 CSRF 헤더를 보내며 로그인과 로그아웃 후 토큰을 다시 받는다. 비로그인 상태에서 보호된 API를 조회하면 `401`, CSRF 검증에 실패하면 `403`을 반환한다. 계획 API의 소유자는 세션에서 확인한다. 프런트는 로그인 상태를 다시 확인할 때 이전 세션의 SWR 캐시와 진행 중 요청을 정리한다. [인증 API](../../backend/src/main/java/com/align/domain/member/controller/AuthController.java), [보안 설정](../../backend/src/main/java/com/align/infra/security/SecurityConfiguration.java), [프런트 인증 상태](../../frontend/src/auth/AuthProvider.tsx)
 
+HTTP 세션은 해당 세션을 사용하는 요청이 12시간 동안 없으면 만료된다. 기본값은 `SERVER_SERVLET_SESSION_TIMEOUT` 환경 변수로 변경할 수 있다. 인증은 브라우저 세션 쿠키와 백엔드 메모리에 저장된 세션을 사용하므로, 브라우저 세션이 끝나거나 백엔드를 재시작하면 다시 로그인해야 할 수 있다. [서버 설정](../../backend/src/main/resources/application.yml)
+
 ### 조회
 
 | 요청 | 반환과 사용처 |
