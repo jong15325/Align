@@ -134,9 +134,15 @@ const ScheduleTimeline = ({
 
     return (
         <div className="space-y-4">
-            {sections.map(({ label, rows }) => (
+            {sections.map(({ label, hideLabel, rows }) => (
                 <section key={label}>
-                    <h3 className="mb-3 text-sm font-semibold tabular-nums">
+                    <h3
+                        className={
+                            hideLabel
+                                ? 'sr-only'
+                                : 'mb-3 text-sm font-semibold tabular-nums'
+                        }
+                    >
                         {label}
                     </h3>
                     <Timeline className="[&_.timeline-item-content]:min-w-0 [&_.timeline-item-wrapper]:min-w-0">
