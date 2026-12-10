@@ -42,6 +42,15 @@ export type RoutineRuleFieldError = {
 
 const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/
 
+export const isRoutineClockTime = (time: string) => timePattern.test(time)
+
+export const invalidRoutineEndMessage =
+    '종료 시각은 시작 시각보다 늦어야 합니다.'
+
+export const isRoutineTimeLater = (later: RoutineTime, earlier: RoutineTime) =>
+    later.dayOffset > earlier.dayOffset ||
+    (later.dayOffset === earlier.dayOffset && later.time > earlier.time)
+
 export const canDeleteRoutine = (
     { status, endsBefore }: Routine,
     today: string,
@@ -99,7 +108,7 @@ export const validateRoutineRule = (
             },
         }
     }
-    if (!timePattern.test(draft.startTime)) {
+    if (!isRoutineClockTime(draft.startTime)) {
         return {
             error: {
                 field: 'startTime',
@@ -110,7 +119,7 @@ export const validateRoutineRule = (
     const start = { time: draft.startTime, dayOffset: draft.startDay }
     let end = null
     if (draft.includeEnd) {
-        if (!timePattern.test(draft.endTime)) {
+        if (!isRoutineClockTime(draft.endTime)) {
             return {
                 error: {
                     field: 'endTime',
@@ -119,14 +128,11 @@ export const validateRoutineRule = (
             }
         }
         end = { time: draft.endTime, dayOffset: draft.endDay }
-        if (
-            end.dayOffset < start.dayOffset ||
-            (end.dayOffset === start.dayOffset && end.time <= start.time)
-        ) {
+        if (!isRoutineTimeLater(end, start)) {
             return {
                 error: {
                     field: 'endTime',
-                    message: '종료 시각은 시작 시각보다 늦어야 합니다.',
+                    message: invalidRoutineEndMessage,
                 },
             }
         }

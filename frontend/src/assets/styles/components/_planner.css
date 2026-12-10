@@ -232,6 +232,163 @@
     @apply m-0 mb-1 flex min-h-8 items-center;
   }
 
+  .routine-time-heading {
+    @apply flex flex-wrap items-center justify-between gap-2;
+
+    & > h3 { @apply m-0 flex items-center gap-2 text-base font-semibold; }
+    & > .planner-end-toggle.checkbox-label { @apply m-0 min-h-11; }
+  }
+
+  .routine-time-triggers {
+    @apply grid min-w-0 grid-cols-1 gap-2;
+
+    &[data-has-end=true] {
+      @apply grid-cols-2;
+    }
+  }
+
+  .routine-time-trigger {
+    @apply grid min-h-14 min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1 rounded-xl border border-teal-100 bg-white px-2.5 py-2 text-start text-gray-700;
+    @variant dark { @apply border-teal-900 bg-gray-800 text-gray-200; }
+
+    &[aria-expanded=true] {
+      @apply border-teal-400 bg-teal-100/60;
+      @variant dark { @apply border-teal-600 bg-teal-950; }
+
+      & > svg { transform: rotate(180deg); }
+    }
+
+    &[aria-invalid=true] { @apply border-error; }
+    &:focus-visible { @apply outline-2 outline-offset-2 outline-primary; }
+    &:disabled { @apply cursor-default opacity-60; }
+  }
+
+  .routine-time-trigger-label {
+    @apply col-span-2 text-xs font-semibold;
+  }
+
+  .routine-time-trigger-value {
+    @apply flex min-w-0 flex-wrap items-center gap-x-1.5 text-lg font-bold tabular-nums;
+
+    & > small {
+      @apply rounded-md bg-gray-100 px-1.5 text-xs font-semibold whitespace-nowrap text-gray-700;
+      @variant dark { @apply bg-gray-700 text-gray-200; }
+    }
+
+    & > small[data-next-day=true] {
+      @apply bg-violet-100 text-violet-800;
+      @variant dark { @apply bg-violet-950 text-violet-200; }
+    }
+  }
+
+  .routine-time-picker.card {
+    @apply min-w-0 rounded-xl border-teal-200;
+    @variant dark { @apply border-teal-800; }
+  }
+
+  .routine-time-picker .routine-time-picker-body {
+    @apply grid min-w-0 gap-2.5 p-3;
+    @variant max-sm { @apply gap-2 p-2.5; }
+  }
+
+  .routine-time-picker-heading {
+    @apply grid grid-cols-[minmax(0,1fr)_minmax(6.75rem,38%)] items-center gap-2;
+
+    & h4 {
+      @apply m-0 text-base font-semibold;
+    }
+
+    & .segment-item {
+      @apply whitespace-nowrap;
+    }
+  }
+
+  .routine-time-preview {
+    @apply text-sm font-semibold tabular-nums text-teal-800;
+    @variant dark { @apply text-teal-200; }
+  }
+
+  .routine-time-manual {
+    @apply w-full max-w-64;
+  }
+
+  .routine-time-wheels {
+    @apply mx-auto grid w-full max-w-[26rem] grid-cols-2 gap-2;
+  }
+
+  .routine-wheel {
+    @apply min-w-0;
+  }
+
+  .routine-wheel-label {
+    @apply mb-1 text-center text-sm font-semibold;
+  }
+
+  .routine-wheel-frame {
+    --routine-wheel-row: 42px;
+    --routine-wheel-padding: calc(2 * var(--routine-wheel-row));
+    --routine-wheel-surface: var(--color-teal-50);
+    @apply relative overflow-hidden rounded-xl border border-teal-100;
+    background: var(--routine-wheel-surface);
+
+    @variant dark {
+      --routine-wheel-surface: var(--color-gray-900);
+      @apply border-teal-900;
+    }
+
+    @variant max-sm { --routine-wheel-row: 34px; }
+
+    &:focus-within { @apply outline-2 outline-offset-2 outline-primary; }
+  }
+
+  .routine-wheel-scroll {
+    @apply relative z-[1] overflow-x-hidden overflow-y-auto outline-none;
+    height: calc(5 * var(--routine-wheel-row));
+    scroll-snap-type: y mandatory;
+    overscroll-behavior-y: contain;
+    touch-action: pan-y;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar { display: none; }
+
+    &::before, &::after {
+      display: block;
+      height: var(--routine-wheel-padding);
+      content: "";
+    }
+  }
+
+  .routine-wheel-row {
+    @apply block w-full cursor-pointer text-lg font-semibold tabular-nums text-gray-700 select-none;
+    height: var(--routine-wheel-row);
+    scroll-snap-align: center;
+    touch-action: pan-y;
+    @variant dark { @apply text-gray-200; }
+
+    &[data-selected=true] {
+      @apply text-2xl leading-none font-bold text-teal-900;
+      @variant dark { @apply text-teal-100; }
+    }
+  }
+
+  .routine-wheel-band {
+    @apply pointer-events-none absolute inset-x-1 rounded-lg border border-teal-300 bg-teal-100;
+    top: var(--routine-wheel-padding);
+    height: var(--routine-wheel-row);
+    @variant dark { @apply border-teal-700 bg-teal-950; }
+  }
+
+  .routine-wheel-fade {
+    @apply pointer-events-none absolute inset-0 z-[2];
+    background: linear-gradient(to bottom, var(--routine-wheel-surface), transparent 31% 69%, var(--routine-wheel-surface));
+  }
+
+  .routine-wheel-steps {
+    @apply mt-1.5 grid grid-cols-2 gap-1.5;
+
+    & > .button { @apply min-h-11 px-0 text-lg; }
+  }
+
   .planner-week {
     @apply grid min-w-0 grid-cols-7 gap-1;
   }

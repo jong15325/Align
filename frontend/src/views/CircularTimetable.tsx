@@ -7,6 +7,7 @@ import {
     minutesPerDay,
     scheduleStatusLabels,
     scheduleTimeSpan,
+    timetableWindows,
 } from './schedule/scheduleTime'
 
 type DialEntry = {
@@ -33,7 +34,7 @@ const dialStatus = (entry: TimedDayItem): ScheduleStatus =>
 
 const hours = Array.from({ length: 24 }, (_, hour) => hour)
 const timeTrackRadius = 36.75
-const millisPerDay = minutesPerDay * 60_000
+const millisPerMinute = 60_000
 const seoulClock = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Seoul',
     year: 'numeric',
@@ -95,27 +96,30 @@ const placeOnRings = (entries: DialEntry[]) => {
 const ScheduleDial = ({
     rings,
     label,
-    dayStart,
+    start,
+    end,
     clock,
+    clockMinute,
     clockLabel,
 }: {
     rings: DialEntry[][]
     label: string
-    dayStart: number
+    start: number
+    end: number
     clock: ReturnType<typeof readSeoulClock>
+    clockMinute: number
     clockLabel: string
 }) => {
     const ringStep = Math.min(6.4, 18 / Math.max(1, rings.length))
     const width = ringStep * 0.78
     const outerRadius = 32
     const pointSize = `${Math.min(4.5, ringStep * 0.84)}%`
-    const showCurrentTime = dayStart === clock.dayStart
+    const showCurrentTime = clockMinute >= start && clockMinute < end
+    const duration = end - start
     const elapsedTurn =
-        dayStart < clock.dayStart
-            ? 1
-            : showCurrentTime
-              ? clock.minute / minutesPerDay
-              : 0
+        Math.min(duration, Math.max(0, clockMinute - start)) / minutesPerDay
+    const endTurn = duration / minutesPerDay
+    const startHour = start / 60
 
     return (
         <figure aria-label={`${label} 24시간 원형 시간표`} className="min-w-0">
@@ -127,7 +131,7 @@ const ScheduleDial = ({
                     className="absolute"
                     style={{
                         ...ringStyle(timeTrackRadius, 2.25),
-                        backgroundImage: `conic-gradient(var(--timetable-elapsed) 0turn ${elapsedTurn}turn, var(--timetable-upcoming) ${elapsedTurn}turn 1turn)`,
+                        backgroundImage: `conic-gradient(var(--timetable-elapsed) 0turn ${elapsedTurn}turn, var(--timetable-upcoming) ${elapsedTurn}turn ${endTurn}turn, transparent ${endTurn}turn 1turn)`,
                     }}
                 />
                 <div
@@ -152,7 +156,7 @@ const ScheduleDial = ({
                             className="absolute -translate-1/2 text-xs font-semibold text-gray-700 dark:text-gray-200 sm:text-sm"
                             style={dialPosition(hour / 24, 46)}
                         >
-                            {String(hour).padStart(2, '0')}
+                            {String((hour + startHour) % 24).padStart(2, '0')}
                         </span>
                     ))}
                 <div className="absolute inset-[34%] flex flex-col items-center justify-center gap-0.5 text-center text-sm font-bold text-gray-700 dark:text-gray-200 sm:text-base">
@@ -235,6 +239,8 @@ const CircularTimetable = ({
 }) => {
     const clock = readSeoulClock(serverNow)
     const dayStart = Date.parse(`${planDate}T00:00:00Z`)
+    const clockMinute =
+        (clock.dayStart - dayStart) / millisPerMinute + clock.minute
     const spans: DialEntry[] = sharedItems
         ? sharedItems.map((item, index) => {
               const { start, end } = scheduleTimeSpan({ ...item, planDate })
@@ -251,19 +257,30 @@ const CircularTimetable = ({
               }
           })
     const clockLabel = sharedItems ? '기준 시각' : '현재 시각'
-    const days = [0, minutesPerDay].map((offset) =>
-        spans
-            .filter(
-                ({ start, end }) =>
-                    start < offset + minutesPerDay && end > offset,
+    const windows = sharedItems
+        ? [
+              { start: 0, end: minutesPerDay, label: '당일' },
+              {
+                  start: minutesPerDay,
+                  end: 2 * minutesPerDay,
+                  label: '다음 날',
+              },
+          ]
+        : timetableWindows
+    const dials = windows.map((window) => {
+        const entries = spans
+            .filter(({ start, end, point }) =>
+                point
+                    ? window.start <= start && start < window.end
+                    : start < window.end && window.start < end,
             )
             .map(({ start, end, ...entry }) => ({
                 ...entry,
-                start: Math.max(0, start - offset),
-                end: Math.min(minutesPerDay, end - offset),
-            })),
-    )
-    const dailyRings = days.map(placeOnRings)
+                start: Math.max(0, start - window.start),
+                end: Math.min(window.end, end) - window.start,
+            }))
+        return { ...window, rings: placeOnRings(entries) }
+    })
     const statuses = new Set(spans.map(({ status }) => status).filter(Boolean))
 
     return (
@@ -274,22 +291,17 @@ const CircularTimetable = ({
                 dark:[--timetable-elapsed:var(--color-sky-300)] dark:[--timetable-upcoming:var(--gray-700)]
                 dark:[--timetable-progress:var(--color-emerald-200)] dark:[--timetable-completed:var(--color-emerald-500)] dark:[--timetable-pending:var(--color-sky-400)] dark:[--timetable-skipped:var(--gray-400)]"
         >
-            <ScheduleDial
-                rings={dailyRings[0]}
-                label="당일"
-                dayStart={dayStart}
-                clock={clock}
-                clockLabel={clockLabel}
-            />
-            {dailyRings[1].length > 0 && (
-                <ScheduleDial
-                    rings={dailyRings[1]}
-                    label="다음 날"
-                    dayStart={dayStart + millisPerDay}
-                    clock={clock}
-                    clockLabel={clockLabel}
-                />
-            )}
+            {dials
+                .filter(({ rings }, index) => index === 0 || rings.length > 0)
+                .map((dial) => (
+                    <ScheduleDial
+                        key={dial.label}
+                        {...dial}
+                        clock={clock}
+                        clockMinute={clockMinute}
+                        clockLabel={clockLabel}
+                    />
+                ))}
             <div className="col-span-full grid justify-items-center gap-2 text-center text-sm text-gray-700 dark:text-gray-300">
                 <ul
                     className="flex flex-wrap justify-center gap-2"
@@ -332,7 +344,7 @@ const CircularTimetable = ({
                             ))}
                     </ul>
                 )}
-                {dailyRings.some((rings) => rings.length > 1) && (
+                {dials.some(({ rings }) => rings.length > 1) && (
                     <p>안쪽 일정 띠는 겹친 일정입니다.</p>
                 )}
             </div>

@@ -15,8 +15,9 @@ import {
     formatPlanDate,
     formatScheduleRange,
     scheduleStatusLabels,
-    timelineRows,
+    timelineSections,
 } from './scheduleTime'
+import type { TimelineRow } from './scheduleTime'
 
 const ScheduleTimeline = ({
     schedule,
@@ -33,127 +34,117 @@ const ScheduleTimeline = ({
     onGapOpen: (kind: GapItemKind, startsAt: string, triggerId: string) => void
     onTaskCompletion: TodayTaskCompletion
 }) => {
-    const rows = timelineRows(schedule)
+    const sections = timelineSections(schedule)
+
+    const renderRow = (row: TimelineRow) => {
+        if (!('entry' in row)) {
+            const { startsAt, endsAt } = row
+            const label = `${formatScheduleRange(row)} 비어 있음`
+            return (
+                <Timeline.Item key={`gap-${startsAt}-${endsAt}`}>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <p className="text-sm tabular-nums">{label}</p>
+                        <ScheduleGapActions
+                            label={label}
+                            onOpen={(kind, triggerId) =>
+                                onGapOpen(kind, startsAt, triggerId)
+                            }
+                        />
+                    </div>
+                </Timeline.Item>
+            )
+        }
+
+        const { entry, overlaps } = row
+        const key = dayItemKey(entry)
+
+        return (
+            <Timeline.Item
+                key={key}
+                media={
+                    entry.kind !== 'TASK' && entry.status === 'IN_PROGRESS' ? (
+                        <span
+                            aria-hidden="true"
+                            className="block size-4 rounded-full bg-emerald-600 dark:bg-emerald-400"
+                        />
+                    ) : undefined
+                }
+            >
+                <p className="text-sm font-medium tabular-nums">
+                    {formatScheduleRange(entry)}
+                </p>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <p className="py-1 text-base font-semibold [overflow-wrap:anywhere]">
+                        {entry.title}
+                    </p>
+                    {entry.kind === 'TASK' ? (
+                        <PlannerBadge
+                            tone={entry.completedAt ? 'success' : 'neutral'}
+                        >
+                            {entry.completedAt ? '완료' : '미완료'}
+                        </PlannerBadge>
+                    ) : (
+                        <PlannerBadge {...scheduleStatusBadge[entry.status]}>
+                            {scheduleStatusLabels[entry.status]}
+                        </PlannerBadge>
+                    )}
+                </div>
+                <TagList tags={entry.tags} />
+                {entry.kind === 'ROUTINE_OCCURRENCE' &&
+                    entry.originalPlanDate !== entry.planDate && (
+                        <p className="text-sm">
+                            원래 계획 날짜{' '}
+                            {formatPlanDate(entry.originalPlanDate)}
+                        </p>
+                    )}
+                {overlaps.length > 0 && (
+                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                        <PlannerBadge tone="warning">겹침</PlannerBadge>
+                        <span className="min-w-0 [overflow-wrap:anywhere]">
+                            {overlaps.map((other) => other.title).join(', ')}
+                        </span>
+                    </div>
+                )}
+                {entry.kind === 'TASK' ? (
+                    <TodayTaskActions
+                        task={entry}
+                        pending={pendingIds.has(key)}
+                        headingId={headingId}
+                        onCompletion={onTaskCompletion}
+                    />
+                ) : (
+                    <ScheduleActions
+                        entry={entry}
+                        pending={pendingIds.has(key)}
+                        headingId={headingId}
+                        onStatusChange={onStatusChange}
+                        onOpen={onOpen}
+                    />
+                )}
+                {entry.kind !== 'TASK' && (
+                    <LinkedTasksPanel
+                        tasks={entry.linkedTasks}
+                        pendingIds={pendingIds}
+                        onCompletion={onTaskCompletion}
+                    />
+                )}
+            </Timeline.Item>
+        )
+    }
 
     return (
-        <Timeline className="[&_.timeline-item-content]:min-w-0 [&_.timeline-item-wrapper]:min-w-0">
-            {rows.flatMap(({ entry, start, end, gapStart }) => {
-                const key = dayItemKey(entry)
-                const overlaps = rows.filter(
-                    (other) =>
-                        other.entry !== entry &&
-                        other.start < end &&
-                        start < other.end,
-                )
-
-                const row = (
-                    <Timeline.Item
-                        key={key}
-                        media={
-                            entry.kind !== 'TASK' &&
-                            entry.status === 'IN_PROGRESS' ? (
-                                <span
-                                    aria-hidden="true"
-                                    className="block size-4 rounded-full bg-emerald-600 dark:bg-emerald-400"
-                                />
-                            ) : undefined
-                        }
-                    >
-                        <p className="text-sm font-medium tabular-nums">
-                            {formatScheduleRange(entry)}
-                        </p>
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                            <p className="py-1 text-base font-semibold [overflow-wrap:anywhere]">
-                                {entry.title}
-                            </p>
-                            {entry.kind === 'TASK' ? (
-                                <PlannerBadge
-                                    tone={
-                                        entry.completedAt
-                                            ? 'success'
-                                            : 'neutral'
-                                    }
-                                >
-                                    {entry.completedAt ? '완료' : '미완료'}
-                                </PlannerBadge>
-                            ) : (
-                                <PlannerBadge
-                                    {...scheduleStatusBadge[entry.status]}
-                                >
-                                    {scheduleStatusLabels[entry.status]}
-                                </PlannerBadge>
-                            )}
-                        </div>
-                        <TagList tags={entry.tags} />
-                        {entry.kind === 'ROUTINE_OCCURRENCE' &&
-                            entry.originalPlanDate !== entry.planDate && (
-                                <p className="text-sm">
-                                    원래 계획 날짜{' '}
-                                    {formatPlanDate(entry.originalPlanDate)}
-                                </p>
-                            )}
-                        {overlaps.length > 0 && (
-                            <div className="mt-1 flex flex-wrap items-center gap-2">
-                                <PlannerBadge tone="warning">겹침</PlannerBadge>
-                                <span className="min-w-0 [overflow-wrap:anywhere]">
-                                    {overlaps
-                                        .map(({ entry: other }) => other.title)
-                                        .join(', ')}
-                                </span>
-                            </div>
-                        )}
-                        {entry.kind === 'TASK' ? (
-                            <TodayTaskActions
-                                task={entry}
-                                pending={pendingIds.has(key)}
-                                headingId={headingId}
-                                onCompletion={onTaskCompletion}
-                            />
-                        ) : (
-                            <ScheduleActions
-                                entry={entry}
-                                pending={pendingIds.has(key)}
-                                headingId={headingId}
-                                onStatusChange={onStatusChange}
-                                onOpen={onOpen}
-                            />
-                        )}
-                        {entry.kind !== 'TASK' && (
-                            <LinkedTasksPanel
-                                tasks={entry.linkedTasks}
-                                pendingIds={pendingIds}
-                                onCompletion={onTaskCompletion}
-                            />
-                        )}
-                    </Timeline.Item>
-                )
-
-                if (!gapStart) return [row]
-
-                const range = formatScheduleRange({
-                    planDate: entry.planDate,
-                    startsAt: gapStart,
-                    endsAt: entry.startsAt,
-                })
-                const label = `${range} 비어 있음`
-                return [
-                    <Timeline.Item
-                        key={`gap-${gapStart.slice(0, 16)}-${entry.startsAt.slice(0, 16)}`}
-                    >
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                            <p className="text-sm tabular-nums">{label}</p>
-                            <ScheduleGapActions
-                                label={label}
-                                onOpen={(kind, triggerId) =>
-                                    onGapOpen(kind, gapStart, triggerId)
-                                }
-                            />
-                        </div>
-                    </Timeline.Item>,
-                    row,
-                ]
-            })}
-        </Timeline>
+        <div className="space-y-4">
+            {sections.map(({ label, rows }) => (
+                <section key={label}>
+                    <h3 className="mb-3 text-sm font-semibold tabular-nums">
+                        {label}
+                    </h3>
+                    <Timeline className="[&_.timeline-item-content]:min-w-0 [&_.timeline-item-wrapper]:min-w-0">
+                        {rows.map(renderRow)}
+                    </Timeline>
+                </section>
+            ))}
+        </div>
     )
 }
 

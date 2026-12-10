@@ -3,6 +3,8 @@ package com.align.domain.routine.service;
 import static com.align.support.PlannerMemberTestConfiguration.MEMBER_ID;
 import static com.align.domain.routine.entity.RoutineRule.Weekday.MON;
 import static com.align.domain.routine.entity.RoutineRule.Weekday.TUE;
+import static com.align.domain.schedule.entity.ScheduleStatus.COMPLETED;
+import static com.align.domain.schedule.entity.ScheduleStatus.IN_PROGRESS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -107,6 +109,27 @@ class RoutineOccurrenceServiceTest {
         service.applyForward(MEMBER_ID, 100L, 5, 9, rule);
 
         verify(routines).changeRule(routine, MONDAY, 9, rule);
+        verifyNoInteractions(schedules);
+    }
+
+    @Test
+    void editingOnlyThisCompletedOccurrenceCanRemoveItsPlannedEndTime() {
+        ScheduleEvent completed = ScheduleEvent.occurrence(MEMBER_ID, 10L, 30L, "루틴", MONDAY,
+            MONDAY.atTime(1, 30), MONDAY.atTime(8, 20), false);
+        completed.changeStatus(IN_PROGRESS, MONDAY.atTime(1, 30), false);
+        completed.changeStatus(COMPLETED, MONDAY.atTime(8, 20), false);
+        when(events.findRoutineIdOfOccurrence(MEMBER_ID, 100L)).thenReturn(Optional.of(10L));
+        when(routines.findForUpdate(MEMBER_ID, 10L)).thenReturn(routine);
+        when(events.findVisibleOccurrenceForUpdate(MEMBER_ID, 100L)).thenReturn(Optional.of(completed));
+
+        ScheduleEvent edited = service.edit(MEMBER_ID, 100L, "루틴", MONDAY, MONDAY.atTime(1, 30), null,
+            false, false, 0, null);
+
+        assertThat(edited.getEndsAt()).isNull();
+        assertThat(edited.getStatus()).isEqualTo(COMPLETED);
+        assertThat(edited.getStartedAtUtc()).isEqualTo(MONDAY.atTime(1, 30));
+        assertThat(edited.getCompletedAtUtc()).isEqualTo(MONDAY.atTime(8, 20));
+        assertThat(edited.isException()).isTrue();
         verifyNoInteractions(schedules);
     }
 

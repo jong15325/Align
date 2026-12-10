@@ -12,6 +12,17 @@ export const scheduleStatusLabels: Record<ScheduleStatus, string> = {
 }
 
 export const minutesPerDay = 24 * 60
+const timetableStart = 6 * 60
+const timetableEnd = minutesPerDay + timetableStart
+export const timetableWindows = [
+    { start: timetableStart, end: timetableEnd, label: '06:00–다음 날 06:00' },
+    {
+        start: timetableEnd,
+        end: 2 * minutesPerDay,
+        label: '다음 날 06:00 이후',
+    },
+    { start: 0, end: timetableStart, label: '당일 06:00 이전' },
+]
 const millisPerMinute = 60_000
 const seoulOffset = 9 * 60 * millisPerMinute
 export const minScheduleDate = '1000-01-01'
@@ -91,21 +102,75 @@ export const scheduleTimeSpan = <
     }
 }
 
-// Only an explicit end can open a gap, even when several items overlap.
+export type TimelineRow =
+    | { planDate: string; startsAt: string; endsAt: string }
+    | { entry: TimedDayItem; overlaps: TimedDayItem[] }
+
+const localTimeAtMinute = (planDate: string, minute: number) =>
+    new Date(calendarTime(`${planDate}T00:00`) + minute * millisPerMinute)
+        .toISOString()
+        .slice(0, 16)
+
+// Only an explicit end can open a gap, even when items overlap.
 export const timelineRows = (schedule: TimedDayItem[]) => {
+    const spans = schedule
+        .map((entry) => scheduleTimeSpan(entry))
+        .sort((left, right) => left.start - right.start)
     let lastEnd = 0
     let confirmedEnd: string | null = null
-    return schedule.map((entry) => {
-        const { start, end } = scheduleTimeSpan(entry)
+    return spans.map((span) => {
+        const { entry, start, end } = span
         const gapStart: string | null = lastEnd < start ? confirmedEnd : null
+        const gapStartMinute = lastEnd
         if (end > lastEnd) {
             confirmedEnd = entry.endsAt ?? null
             lastEnd = end
         } else if (end === lastEnd && entry.endsAt) {
             confirmedEnd = entry.endsAt
         }
-        return { entry, start, end, gapStart }
+        return { ...span, gapStart, gapStartMinute }
     })
+}
+
+export const timelineSections = (schedule: TimedDayItem[]) => {
+    const spans = timelineRows(schedule)
+
+    return timetableWindows
+        .map(({ start, end, label }) => {
+            const rows: TimelineRow[] = []
+            for (const span of spans) {
+                const { entry, gapStart, gapStartMinute } = span
+                const { planDate } = entry
+                const from = Math.max(start, gapStartMinute)
+                const to = Math.min(end, span.start)
+                if (gapStart && from < to) {
+                    rows.push({
+                        planDate,
+                        startsAt:
+                            from === gapStartMinute
+                                ? gapStart
+                                : localTimeAtMinute(planDate, from),
+                        endsAt:
+                            to === span.start
+                                ? entry.startsAt
+                                : localTimeAtMinute(planDate, to),
+                    })
+                }
+                if (start <= span.start && span.start < end) {
+                    const overlaps = spans
+                        .filter(
+                            (other) =>
+                                other.entry !== entry &&
+                                other.start < span.end &&
+                                span.start < other.end,
+                        )
+                        .map((other) => other.entry)
+                    rows.push({ entry, overlaps })
+                }
+            }
+            return { label, rows }
+        })
+        .filter((section) => section.rows.length > 0)
 }
 
 export const formatScheduleTime = (dateTime: string, planDate: string) =>
