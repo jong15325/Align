@@ -151,6 +151,52 @@ class RoutineServiceTest {
     }
 
     @Test
+    void removingRuleEndTimeKeepsCompletedAndIndividuallyEditedTimes() {
+        Routine routine = routine(MONDAY.minusWeeks(1));
+        TimeOnPlanDate start = new TimeOnPlanDate(LocalTime.of(1, 30), 0);
+        TimeOnPlanDate end = new TimeOnPlanDate(LocalTime.of(8, 20), 0);
+        RoutineRule initial = new RoutineRule(MEMBER_ID, 1L, routine.getStartsOn(), "루틴",
+            MON.mask() | TUE.mask(), start, end, false);
+        ReflectionTestUtils.setField(initial, "id", 11L);
+        RoutineRule revision = new RoutineRule(MEMBER_ID, 1L, MONDAY, "루틴",
+            MON.mask() | TUE.mask(), start, null, false);
+        ReflectionTestUtils.setField(revision, "id", 12L);
+
+        ScheduleEvent completed = ScheduleEvent.occurrence(MEMBER_ID, 1L, 11L, "루틴", MONDAY,
+            initial.startsAt(MONDAY), initial.endsAt(MONDAY), false);
+        completed.changeStatus(IN_PROGRESS, MONDAY.atTime(1, 30), false);
+        completed.changeStatus(COMPLETED, MONDAY.atTime(8, 20), false);
+        ScheduleEvent basic = ScheduleEvent.occurrence(MEMBER_ID, 1L, 11L, "루틴", TUESDAY,
+            initial.startsAt(TUESDAY), initial.endsAt(TUESDAY), false);
+        LocalDate exceptionDate = MONDAY.plusWeeks(1);
+        ScheduleEvent exception = ScheduleEvent.occurrence(MEMBER_ID, 1L, 11L, "루틴", exceptionDate,
+            initial.startsAt(exceptionDate), initial.endsAt(exceptionDate), false);
+        exception.editOccurrence("개별 편집한 루틴", exceptionDate, initial.startsAt(exceptionDate),
+            initial.endsAt(exceptionDate), false, false);
+
+        when(routines.findForUpdate(MEMBER_ID, 1L)).thenReturn(Optional.of(routine));
+        when(rules.findCurrentRulesForUpdate(MEMBER_ID, 1L)).thenReturn(List.of(initial))
+            .thenReturn(List.of(revision));
+        when(rules.saveAndFlush(any(RoutineRule.class))).thenAnswer(invocation -> {
+            RoutineRule savedRule = invocation.getArgument(0);
+            ReflectionTestUtils.setField(savedRule, "id", revision.getId());
+            return savedRule;
+        });
+        when(events.findOccurrencesForUpdateFrom(MEMBER_ID, 1L, MONDAY)).thenReturn(List.of(completed, basic, exception));
+
+        RoutineResponse saved = service.changeRule(MEMBER_ID, 1L, MONDAY, 0,
+            new RuleInput("루틴", List.of(MON, TUE), start, null, false));
+
+        assertThat(saved.rule().end()).isNull();
+        assertThat(basic.getEndsAt()).isNull();
+        assertThat(completed.getEndsAt()).isEqualTo(initial.endsAt(MONDAY));
+        assertThat(completed.getStatus()).isEqualTo(COMPLETED);
+        assertThat(completed.getStartedAtUtc()).isEqualTo(MONDAY.atTime(1, 30));
+        assertThat(completed.getCompletedAtUtc()).isEqualTo(MONDAY.atTime(8, 20));
+        assertThat(exception.getEndsAt()).isEqualTo(initial.endsAt(exceptionDate));
+    }
+
+    @Test
     void tagFilterUsesTheDisplayedRuleRatherThanAnUpcomingRule() {
         Routine routine = routine(MONDAY);
         RoutineRule current = rule(11L, MONDAY, MON.mask());

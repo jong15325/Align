@@ -31,6 +31,8 @@ import {
     minScheduleDate,
 } from '../schedule/scheduleTime'
 import RoutineRuleFields from './RoutineRuleFields'
+import { useRoutineTimePicker } from './useRoutineTimePicker'
+import type { RoutineTimePickerState } from './useRoutineTimePicker'
 import {
     canDeleteRoutine,
     formatRoutineRange,
@@ -85,7 +87,7 @@ const dateLabels: Record<RoutineFormAction, string> = {
 }
 
 const scope: Record<Exclude<RoutineFormAction, 'create'>, string> = {
-    edit: '적용 시작일부터 기본 회차에 새 규칙을 적용합니다. 그 이후에 예약한 규칙도 새 규칙으로 바뀝니다. 이전 기록, 개별 수정 회차와 진행 중·완료·건너뜀 회차는 유지됩니다.',
+    edit: '적용 시작일부터 기본 회차와 이후에 예약한 규칙을 바꿉니다. 이전 기록과 진행 중·완료·건너뜀 또는 개별 편집한 회차는 각자의 시각을 유지합니다.',
     pause: '일시정지 시작일부터 기본 회차 생성을 멈춥니다. 이전 기록과 개별 수정 회차는 유지됩니다.',
     resume: '재개일부터 기본 회차를 다시 생성합니다. 일시정지 기간의 기본 회차는 소급해서 만들지 않습니다.',
     end: '종료일부터 기본 회차 생성을 끝냅니다. 이전 기록과 개별 수정 회차는 유지됩니다.',
@@ -188,6 +190,7 @@ const RoutineForm = ({
     onRuleLoaded,
     onSave,
     onClose,
+    timePicker,
 }: {
     action: RoutineFormAction
     routine?: Routine
@@ -200,6 +203,7 @@ const RoutineForm = ({
     onRuleLoaded: (routine: Routine) => void
     onSave: (date: string, rule?: RoutineRuleInput) => void
     onClose: () => void
+    timePicker: RoutineTimePickerState
 }) => {
     const ruleForm = action === 'create' || action === 'edit'
     const earliestDate =
@@ -282,7 +286,7 @@ const RoutineForm = ({
 
     const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault()
-        if (saving || blocked) return
+        if (saving || blocked || timePicker.field) return
         if (!validDate) {
             setDateError(
                 action === 'create'
@@ -323,6 +327,7 @@ const RoutineForm = ({
                     aria-invalid={Boolean(dateError) || undefined}
                     aria-describedby={dateError ? dateErrorId : undefined}
                     onChange={(nextDate) => {
+                        timePicker.close(false)
                         setDate(nextDate)
                         setDateError('')
                         setRuleLookup(undefined)
@@ -341,6 +346,12 @@ const RoutineForm = ({
             {action !== 'create' && (
                 <div className="space-y-2 rounded-xl bg-gray-50 px-3 py-2.5 text-sm dark:bg-gray-900/50">
                     <p>{scope[action]}</p>
+                    {action === 'edit' && (
+                        <p>
+                            오늘 회차의 시각도 바꾸려면 오늘 시간표에서 해당
+                            항목의 더보기 → 편집 → 이번만을 선택해 주세요.
+                        </p>
+                    )}
                     {action !== 'resume' && (
                         <p>
                             제외되는 회차의 할 일은 다른 연결을 유지합니다.
@@ -444,6 +455,7 @@ const RoutineForm = ({
                     startDateField={action === 'create' ? dateField : undefined}
                     disabled={saving || changingRuleDate}
                     error={ruleError}
+                    timePicker={timePicker}
                     onChange={(next) => {
                         setDraft(next)
                         setDirty(true)
@@ -454,7 +466,7 @@ const RoutineForm = ({
                 dateField
             )}
             {message}
-            <PlannerDialogActions>
+            <PlannerDialogActions visible={!timePicker.field}>
                 <PlannerButton
                     type="button"
                     disabled={saving}
@@ -496,6 +508,7 @@ const RoutineDialog = ({
     const [loadAttempt, setLoadAttempt] = useState(0)
     const [feedback, setFeedback] = useState<Feedback>()
     const [saving, setSaving] = useState(false)
+    const timePicker = useRoutineTimePicker()
     const inFlight = useRef(false)
     const heading = useRef<HTMLHeadingElement>(null)
     const titleInput = useRef<HTMLInputElement>(null)
@@ -564,7 +577,7 @@ const RoutineDialog = ({
     }, [action, formReady])
 
     const close = () => {
-        if (!inFlight.current) onClose()
+        if (!inFlight.current && !timePicker.close()) onClose()
     }
 
     const refreshConflict = async (date?: string) => {
@@ -766,6 +779,7 @@ const RoutineDialog = ({
                     saving={saving}
                     blocked={blocked}
                     message={message}
+                    timePicker={timePicker}
                     onRuleLoaded={setRoutine}
                     onSave={save}
                     onClose={close}

@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import useSWR, { useSWRConfig } from 'swr'
-import { useSearchParams } from 'react-router'
+import { useLocation, useNavigationType, useSearchParams } from 'react-router'
 import PageAddButton from '@/components/shared/planner/PageAddButton'
 import PlannerBadge from '@/components/shared/planner/PlannerBadge'
 import PlannerButton from '@/components/shared/planner/PlannerButton'
 import type { PlannerTone } from '@/components/shared/planner/plannerTone'
 import Alert from '@/components/ui/Alert'
 import Card from '@/components/ui/Card'
+import Select from '@/components/ui/Select'
 import Skeleton from '@/components/ui/Skeleton'
 import TagFilter from '@/views/tags/TagFilter'
 import TagList from '@/views/tags/TagList'
@@ -30,6 +31,32 @@ import {
 const headingId = 'routines-heading'
 const detailId = (id: string) => 'routine-detail-' + id
 const rowActionClass = 'min-h-11 lg:min-h-10'
+
+const sortOptions = [
+    { value: 'start-asc', label: '빠른 시작순' },
+    { value: 'start-desc', label: '늦은 시작순' },
+    { value: 'title', label: '이름순' },
+] as const
+
+type RoutineSortOption = (typeof sortOptions)[number]
+
+const compareRoutines = (
+    { rule: first }: Routine,
+    { rule: second }: Routine,
+    order: RoutineSortOption['value'],
+) => {
+    if (order === 'title') return first.title.localeCompare(second.title, 'ko')
+
+    const { start: firstStart } = first
+    const { start: secondStart } = second
+    if (!firstStart) return secondStart ? 1 : 0
+    if (!secondStart) return -1
+
+    const byStart =
+        firstStart.dayOffset - secondStart.dayOffset ||
+        firstStart.time.localeCompare(secondStart.time)
+    return order === 'start-asc' ? byStart : -byStart
+}
 
 const statusBadge = (
     routine: Routine,
@@ -171,8 +198,14 @@ const RoutineRow = ({
 
 const Routines = () => {
     const today = useSeoulDate()
+    const sortId = useId()
+    const { state } = useLocation()
+    const navigationType = useNavigationType()
     const [query, setQuery] = useSearchParams()
     const tag = query.get('tag')
+    const sort =
+        sortOptions.find(({ value }) => value === query.get('sort')) ??
+        sortOptions[0]
     const {
         data,
         error,
@@ -180,6 +213,11 @@ const Routines = () => {
     } = useSWR(routinesKey(tag), getRoutines)
     const { mutate } = useSWRConfig()
     const [dialog, setDialog] = useState<RoutineDialogTarget>()
+    const routines =
+        data &&
+        [...data].sort((first, second) =>
+            compareRoutines(first, second, sort.value),
+        )
     const loadedToday = useRef(today)
     const returnFocus = useRef<
         { element: HTMLElement; fallbackId: string } | undefined
@@ -188,6 +226,19 @@ const Routines = () => {
     const refreshRelated = useCallback(() => {
         void mutate(isRoutineRelatedKey)
     }, [mutate])
+
+    const changeSort = (option: RoutineSortOption | null) => {
+        if (!option || option.value === sort.value) return
+        setQuery(
+            (previous) => {
+                const next = new URLSearchParams(previous)
+                if (option.value === sortOptions[0].value) next.delete('sort')
+                else next.set('sort', option.value)
+                return next
+            },
+            { replace: true, state: { focusRoutineSort: true } },
+        )
+    }
 
     useEffect(() => {
         if (loadedToday.current === today) return
@@ -260,7 +311,7 @@ const Routines = () => {
                 </h1>
                 <PageAddButton
                     label="루틴 추가"
-                    desktopLabel="루틴 추가"
+                    desktopLabel="추가"
                     onClick={(event) =>
                         open({ action: 'create' }, event.currentTarget)
                     }
@@ -280,6 +331,22 @@ const Routines = () => {
                     }
                 />
                 <TagManagerButton />
+                <div className="w-full sm:ml-auto sm:w-40">
+                    <label htmlFor={sortId} className="sr-only">
+                        루틴 정렬
+                    </label>
+                    <Select<RoutineSortOption>
+                        autoFocus={
+                            navigationType === 'REPLACE' &&
+                            state?.focusRoutineSort === true
+                        }
+                        inputId={sortId}
+                        isSearchable={false}
+                        options={sortOptions}
+                        value={sort}
+                        onChange={changeSort}
+                    />
+                </div>
             </div>
             {error && (
                 <div role="alert">
@@ -309,14 +376,14 @@ const Routines = () => {
                     <Skeleton className="block" height={68} width="100%" />
                 </div>
             )}
-            {data && (
+            {routines && (
                 <Card bodyClass="!px-4 !py-0 sm:!px-6">
-                    {data.length ? (
+                    {routines.length ? (
                         <ul
                             aria-label="루틴 목록"
                             className="divide-y divide-gray-200 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(5rem,0.5fr)_minmax(6rem,0.8fr)_max-content_max-content] lg:gap-x-3 dark:divide-gray-700"
                         >
-                            {data.map((routine) => (
+                            {routines.map((routine) => (
                                 <RoutineRow
                                     key={routine.id}
                                     routine={routine}

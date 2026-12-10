@@ -15,6 +15,7 @@ import type {
     ScheduleInput,
 } from '@/services/ScheduleService'
 import RoutineRuleFields from '@/views/routines/RoutineRuleFields'
+import { useRoutineTimePicker } from '@/views/routines/useRoutineTimePicker'
 import {
     formatRoutineRange,
     formatRoutineWeekdays,
@@ -80,10 +81,15 @@ const OccurrenceDialog = ({
         scope: Scope
     }>()
     const [saving, setSaving] = useState(false)
+    const timePicker = useRoutineTimePicker()
     const heading = useRef<HTMLHeadingElement>(null)
     const inFlight = useRef(false)
     const past = originalPlanDate < today
     const needsRule = !!latest && scope === 'forward' && !past && !routine
+    const keepsOccurrenceTime =
+        latest &&
+        (latest.status !== 'SCHEDULED' ||
+            latest.originalPlanDate !== latest.planDate)
 
     useEffect(() => {
         let active = true
@@ -133,7 +139,7 @@ const OccurrenceDialog = ({
     }, [needsRule, originalPlanDate, routineId, ruleAttempt])
 
     const closeIfIdle = () => {
-        if (!inFlight.current) onClose()
+        if (!inFlight.current && !timePicker.close()) onClose()
     }
 
     const refreshConflict = async (targetScope: Scope) => {
@@ -197,7 +203,8 @@ const OccurrenceDialog = ({
             past ||
             routine.status === 'ENDED' ||
             saveBlocked ||
-            saving
+            saving ||
+            timePicker.field
         )
             return
 
@@ -345,6 +352,7 @@ const OccurrenceDialog = ({
                             value={scope}
                             className="flex flex-wrap gap-y-1"
                             onChange={(value: Scope) => {
+                                timePicker.close(false)
                                 setScope(value)
                                 if (!conflict) setFeedback('')
                             }}
@@ -395,8 +403,8 @@ const OccurrenceDialog = ({
                                 </p>
                                 <p className="text-sm">
                                     회차의 원래 계획 날짜부터 반복 규칙을
-                                    바꿉니다. 기존 진행·완료·건너뜀 기록과 개별
-                                    예외는 유지됩니다.
+                                    바꿉니다. 진행 중·완료·건너뜀 기록과 개별
+                                    편집 회차는 각자의 시각을 유지합니다.
                                 </p>
                                 <p className="text-sm">
                                     제외되는 회차의 할 일은 다른 연결을
@@ -404,6 +412,19 @@ const OccurrenceDialog = ({
                                     날짜의 시간 미정으로 이동합니다.
                                 </p>
                             </div>
+                            {!past &&
+                                routine?.status !== 'ENDED' &&
+                                keepsOccurrenceTime && (
+                                    <Alert
+                                        className="mb-4"
+                                        type="info"
+                                        duration={0}
+                                    >
+                                        이 회차의 시각은 그대로입니다. 시각도
+                                        바꾸려면 ‘이번만’을 선택해 저장해
+                                        주세요.
+                                    </Alert>
+                                )}
                             {past ? (
                                 <Alert type="warning" duration={0}>
                                     반복 루틴 화면에서 오늘 이후의 날짜를 선택해
@@ -419,6 +440,7 @@ const OccurrenceDialog = ({
                                     value={ruleDraft}
                                     disabled={saving}
                                     error={ruleFieldError}
+                                    timePicker={timePicker}
                                     onChange={(draft) => {
                                         setRuleDraft(draft)
                                         setRuleFieldError(undefined)
@@ -453,7 +475,7 @@ const OccurrenceDialog = ({
                                 </div>
                             )}
                             <div className="mt-3">{notice}</div>
-                            <PlannerDialogActions>
+                            <PlannerDialogActions visible={!timePicker.field}>
                                 {closeButton}
                                 {!past &&
                                     routine?.status !== 'ENDED' &&

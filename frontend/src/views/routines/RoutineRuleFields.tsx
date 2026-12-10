@@ -1,8 +1,11 @@
 import { useEffect, useId } from 'react'
 import type { ReactNode, Ref } from 'react'
-import { HiOutlineArrowPath, HiOutlineClock } from 'react-icons/hi2'
+import {
+    HiOutlineArrowPath,
+    HiOutlineChevronDown,
+    HiOutlineClock,
+} from 'react-icons/hi2'
 import PlannerBadge from '@/components/shared/planner/PlannerBadge'
-import PlannerTimeField from '@/components/shared/planner/PlannerTimeField'
 import Card from '@/components/ui/Card'
 import Checkbox from '@/components/ui/Checkbox'
 import { FormItem } from '@/components/ui/Form'
@@ -14,8 +17,14 @@ import {
     allRoutineWeekdays,
     routineWeekdays,
     formatRoutineWeekdays,
+    isRoutineClockTime,
 } from './routineRule'
 import type { RoutineRuleDraft, RoutineRuleFieldError } from './routineRule'
+import RoutineTimePicker from './RoutineTimePicker'
+import type {
+    RoutineTimeField,
+    RoutineTimePickerState,
+} from './useRoutineTimePicker'
 
 type Props = {
     value: RoutineRuleDraft
@@ -24,6 +33,12 @@ type Props = {
     error?: RoutineRuleFieldError
     titleRef?: Ref<HTMLInputElement>
     startDateField?: ReactNode
+    timePicker: RoutineTimePickerState
+}
+
+const timeLabels: Record<RoutineTimeField, string> = {
+    startTime: '시작 시각',
+    endTime: '종료 시각',
 }
 
 const RoutineRuleFields = ({
@@ -33,6 +48,7 @@ const RoutineRuleFields = ({
     error,
     titleRef,
     startDateField,
+    timePicker,
 }: Props) => {
     const prefix = useId()
     const invalidId = error ? prefix + '-' + error.field : undefined
@@ -69,6 +85,49 @@ const RoutineRuleFields = ({
                   : []),
           ].join('–')
         : '시간 미정'
+    const start = { time: value.startTime, dayOffset: value.startDay }
+    const end = { time: value.endTime, dayOffset: value.endDay }
+    const activeField = timePicker.field
+    const pickerId = prefix + '-time-picker'
+
+    const renderTimeTrigger = (field: RoutineTimeField) => {
+        const label = timeLabels[field]
+        const selected = field === 'startTime' ? start : end
+        const expanded = activeField === field
+        const button = inputProps(field)
+        const descriptionId = button.id + '-value'
+
+        return (
+            <button
+                {...button}
+                type="button"
+                className="routine-time-trigger"
+                aria-label={label + ' 열기'}
+                aria-expanded={expanded}
+                aria-controls={expanded ? pickerId : undefined}
+                aria-describedby={
+                    error?.field === field
+                        ? descriptionId + ' ' + errorId
+                        : descriptionId
+                }
+                onClick={(event) => {
+                    if (expanded) timePicker.close()
+                    else timePicker.open(field, event.currentTarget)
+                }}
+            >
+                <span className="routine-time-trigger-label">{label}</span>
+                <span id={descriptionId} className="routine-time-trigger-value">
+                    {isRoutineClockTime(selected.time)
+                        ? selected.time
+                        : '--:--'}
+                    <small data-next-day={selected.dayOffset === 1}>
+                        {selected.dayOffset === 1 ? '다음 날' : '당일'}
+                    </small>
+                </span>
+                <HiOutlineChevronDown aria-hidden="true" />
+            </button>
+        )
+    }
 
     return (
         <div className="planner-grid">
@@ -164,21 +223,43 @@ const RoutineRuleFields = ({
                     {startDateField}
                 </section>
                 <section className="planner-section">
-                    <h3>
-                        <span className="planner-marker">
-                            <HiOutlineClock aria-hidden="true" />
-                        </span>
-                        시간
-                    </h3>
+                    <div className="routine-time-heading">
+                        <h3>
+                            <span className="planner-marker">
+                                <HiOutlineClock aria-hidden="true" />
+                            </span>
+                            시간
+                        </h3>
+                        {value.timed && (
+                            <Checkbox
+                                className="planner-end-toggle"
+                                checked={value.includeEnd}
+                                onChange={(_, event) => {
+                                    const includeEnd =
+                                        event.currentTarget.checked
+                                    if (
+                                        !includeEnd &&
+                                        activeField === 'endTime'
+                                    ) {
+                                        timePicker.close(false)
+                                    }
+                                    update({ includeEnd })
+                                }}
+                            >
+                                종료 시각 지정
+                            </Checkbox>
+                        )}
+                    </div>
                     <Segment
                         role="group"
                         aria-label="시간 지정 여부"
                         className="planner-segment"
                         size="sm"
                         value={value.timed ? 'timed' : 'untimed'}
-                        onChange={(timing) =>
+                        onChange={(timing) => {
+                            if (timing !== 'timed') timePicker.close(false)
                             update({ timed: timing === 'timed' })
-                        }
+                        }}
                     >
                         <Segment.Item
                             type="button"
@@ -198,54 +279,54 @@ const RoutineRuleFields = ({
                     {value.timed && (
                         <>
                             <div
-                                className="planner-time-grid"
+                                className="routine-time-triggers"
                                 data-has-end={value.includeEnd}
                             >
-                                <PlannerTimeField
-                                    id={inputProps('startTime').id}
-                                    label="시작 시각"
-                                    day={value.startDay}
-                                    value={value.startTime}
-                                    disabled={disabled}
-                                    invalid={error?.field === 'startTime'}
-                                    errorId={errorId}
-                                    onChange={(startTime) =>
-                                        update({ startTime })
-                                    }
-                                    onDayChange={(startDay) =>
-                                        update({ startDay })
-                                    }
-                                />
-                                <PlannerTimeField
-                                    id={inputProps('endTime').id}
-                                    label="종료 시각"
-                                    day={value.endDay}
-                                    value={value.endTime}
-                                    enabled={value.includeEnd}
-                                    disabled={disabled}
-                                    invalid={error?.field === 'endTime'}
-                                    errorId={errorId}
-                                    heading={
-                                        <Checkbox
-                                            className="planner-end-toggle"
-                                            checked={value.includeEnd}
-                                            onChange={(_, event) =>
-                                                update({
-                                                    includeEnd:
-                                                        event.currentTarget
-                                                            .checked,
-                                                })
-                                            }
-                                        >
-                                            종료 시각 지정
-                                        </Checkbox>
-                                    }
-                                    onChange={(endTime) => update({ endTime })}
-                                    onDayChange={(endDay) => update({ endDay })}
-                                />
+                                {renderTimeTrigger('startTime')}
+                                {value.includeEnd &&
+                                    renderTimeTrigger('endTime')}
                             </div>
                             {renderError('startTime')}
                             {renderError('endTime')}
+                            {activeField && (
+                                <RoutineTimePicker
+                                    key={activeField}
+                                    id={pickerId}
+                                    disabled={disabled}
+                                    label={timeLabels[activeField]}
+                                    initial={
+                                        activeField === 'startTime'
+                                            ? start
+                                            : end
+                                    }
+                                    start={
+                                        activeField === 'endTime'
+                                            ? start
+                                            : undefined
+                                    }
+                                    end={
+                                        activeField === 'startTime' &&
+                                        value.includeEnd
+                                            ? end
+                                            : undefined
+                                    }
+                                    onCancel={() => timePicker.close()}
+                                    onApply={({ time, dayOffset }) => {
+                                        if (activeField === 'startTime') {
+                                            update({
+                                                startTime: time,
+                                                startDay: dayOffset,
+                                            })
+                                        } else {
+                                            update({
+                                                endTime: time,
+                                                endDay: dayOffset,
+                                            })
+                                        }
+                                        timePicker.close()
+                                    }}
+                                />
+                            )}
                             <div className="planner-switch">
                                 <span>자동 시작</span>
                                 <Switcher
