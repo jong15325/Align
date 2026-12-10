@@ -15,7 +15,12 @@ export const minutesPerDay = 24 * 60
 const timetableStart = 6 * 60
 const timetableEnd = minutesPerDay + timetableStart
 export const timetableWindows = [
-    { start: timetableStart, end: timetableEnd, label: '06:00–다음 날 06:00' },
+    {
+        start: timetableStart,
+        end: timetableEnd,
+        label: '06:00–다음 날 06:00',
+        hideLabel: true,
+    },
     {
         start: timetableEnd,
         end: 2 * minutesPerDay,
@@ -136,7 +141,7 @@ export const timelineSections = (schedule: TimedDayItem[]) => {
     const spans = timelineRows(schedule)
 
     return timetableWindows
-        .map(({ start, end, label }) => {
+        .map(({ start, end, label, hideLabel }) => {
             const rows: TimelineRow[] = []
             for (const span of spans) {
                 const { entry, gapStart, gapStartMinute } = span
@@ -168,7 +173,7 @@ export const timelineSections = (schedule: TimedDayItem[]) => {
                     rows.push({ entry, overlaps })
                 }
             }
-            return { label, rows }
+            return { label, hideLabel, rows }
         })
         .filter((section) => section.rows.length > 0)
 }

@@ -96,6 +96,7 @@ const placeOnRings = (entries: DialEntry[]) => {
 const ScheduleDial = ({
     rings,
     label,
+    hideLabel,
     start,
     end,
     clock,
@@ -104,6 +105,7 @@ const ScheduleDial = ({
 }: {
     rings: DialEntry[][]
     label: string
+    hideLabel?: boolean
     start: number
     end: number
     clock: ReturnType<typeof readSeoulClock>
@@ -160,7 +162,7 @@ const ScheduleDial = ({
                         </span>
                     ))}
                 <div className="absolute inset-[34%] flex flex-col items-center justify-center gap-0.5 text-center text-sm font-bold text-gray-700 dark:text-gray-200 sm:text-base">
-                    {label}
+                    {!hideLabel && label}
                     {showCurrentTime && (
                         <span className="whitespace-nowrap text-base text-sky-800 sm:text-xl dark:text-sky-200">
                             {clock.time}
